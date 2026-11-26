@@ -88,7 +88,7 @@ final class SettingsViewController: UITableViewController {
         switch Section(rawValue: section)! {
         case .cheat: return isOnline ? 1 : 2
         case .mode: return GameMode.allCases.count
-        case .graphics: return settings.tier.allowed.count + 4
+        case .graphics: return settings.tier.allowed.count + 7 + GraphicsDetail.all.count
         case .performance: return 8
         case .controls: return 12
         case .gyro: return (settings.gyroAim == .off ? 1 : 3) + (settings.tiltSteer == .off ? 1 : 2)
@@ -198,6 +198,57 @@ final class SettingsViewController: UITableViewController {
                     }
                 } else if row == 2 {
                     ramCell(cell, &content)
+                } else if row == 4 {
+                    content.text = L10n.text("Làm nét khi phóng to (MetalFX)")
+                    content.secondaryText = L10n.text("Chọn độ phân giải thấp (540p/720p) cho FPS cao, MetalFX làm nét lên màn hình thay vì kéo giãn. Tốn thêm chút pin.")
+                    cell.accessoryView = toggle(settings.sharperUpscaling, label: L10n.text("Làm nét khi phóng to (MetalFX)")) { [weak self] in
+                        self?.settings.sharperUpscaling = $0
+                    }
+                } else if row == 5 {
+                    content.text = L10n.text("Giữ FPS ổn định khi máy nóng")
+                    content.secondaryText = L10n.text("Ít giật hơn: khi iPhone nóng tạm hạ FPS (ấm: tối đa 60, nóng: 30), máy nguội thì trả lại như cũ.")
+                    cell.accessoryView = toggle(settings.steadyWhenHot, label: L10n.text("Giữ FPS ổn định khi máy nóng")) { [weak self] in
+                        self?.settings.steadyWhenHot = $0
+                        NotificationCenter.default.post(name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+                    }
+                } else if row == 6 {
+                    let cores = PerformanceSettings.engineCores
+                    let title: (Int) -> String = { $0 == 0 ? L10n.text("2 (mặc định)") : String($0) }
+                    content.text = L10n.text("Luồng xử lý của engine (thử nghiệm)")
+                    content.secondaryText = L10n.text("Máy chip mạnh, RAM từ 6 GB có thể tăng FPS với 3–4 luồng nhưng nóng hơn. Áp dụng ở lần vào game sau; nếu giật hoặc văng hãy về mặc định.")
+                    let button = UIButton(type: .system)
+                    button.setTitle(title(cores) + " ▾", for: .normal)
+                    button.showsMenuAsPrimaryAction = true
+                    button.accessibilityLabel = L10n.text("Luồng xử lý của engine")
+                    button.menu = UIMenu(children: [0, 3, 4].map { value in
+                        UIAction(title: title(value), state: value == cores ? .on : .off) { [weak self] _ in
+                            PerformanceSettings.engineCores = value; self?.tableView.reloadData()
+                        }
+                    })
+                    button.sizeToFit()
+                    cell.accessoryView = button
+                } else if row >= 7, row - 7 < GraphicsDetail.all.count {
+                    // The player's own details over the preset (Regeneration GTA-84), kept when the preset changes.
+                    let detail = GraphicsDetail.all[row - 7]
+                    let presetValue = detail.presetValue(settings.graphicsPreset)
+                    let own = settings.graphicsOverrides[detail.option]
+                    content.text = detail.title
+                    content.secondaryText = own == nil ? L10n.text("Theo gói đồ hoạ · áp dụng khi bấm Chơi") : L10n.text("Tuỳ chỉnh riêng · áp dụng khi bấm Chơi")
+                    let presetTitle = String(format: L10n.text("Theo gói (%@)"), detail.name(of: presetValue))
+                    let button = UIButton(type: .system)
+                    button.setTitle((own.map(detail.name(of:)) ?? presetTitle) + " ▾", for: .normal)
+                    button.showsMenuAsPrimaryAction = true
+                    button.accessibilityLabel = detail.title
+                    let presetChoice = UIAction(title: presetTitle, state: own == nil ? .on : .off) { [weak self] _ in
+                        self?.settings.graphicsOverrides[detail.option] = nil; self?.tableView.reloadData()
+                    }
+                    button.menu = UIMenu(children: [presetChoice] + zip(detail.values, detail.names).map { value, name in
+                        UIAction(title: name, state: own == value ? .on : .off) { [weak self] _ in
+                            self?.settings.graphicsOverrides[detail.option] = value; self?.tableView.reloadData()
+                        }
+                    })
+                    button.sizeToFit()
+                    cell.accessoryView = button
                 } else {
                     content.text = L10n.text("Frame rate")
                     content.secondaryText = L10n.text("Higher uses more power and heat; 30 FPS is steadiest. Unlocked goes up to 120 on ProMotion iPhones.")

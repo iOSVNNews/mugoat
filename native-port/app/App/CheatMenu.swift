@@ -133,6 +133,8 @@ struct CheatMenuView: View {
     let onApply: (String, CheatInputMode) -> Void
     var onSpawnVehicle: ((String) -> Void)? = nil
     var onOpenMods: (() -> Void)? = nil
+    /// Opens the searchable list of every vehicle the running game has (VehicleSpawnViewController).
+    var onOpenVehicleList: (() -> Void)? = nil
 
     private let categories = ["Nhân vật", "Phương tiện", "Chiến đấu", "Thế giới"]
 
@@ -238,6 +240,20 @@ struct CheatMenuView: View {
                     }
                 } else if selectedTab == .spawner {
                     // MARK: - Vehicle & Mod Spawner
+                    if onOpenVehicleList != nil {
+                        Section(header: Text("📋 Danh sách xe trong game")) {
+                            Button {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { onOpenVehicleList?() }
+                            } label: {
+                                Label("Chọn xe từ danh sách (không sợ gõ sai tên)", systemImage: "list.bullet.rectangle")
+                                    .fontWeight(.semibold)
+                            }
+                            Text("Đọc trực tiếp các xe game đã nạp, gồm cả xe mod. Tìm theo tên, model hoặc loại xe rồi chạm để gọi.")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     Section(header: Text("Gọi xe theo tên Model (Custom Spawn)")) {
                         HStack {
                             TextField("Tên model (vd: mbslk, sultan, t20)", text: $customVehicleModel)

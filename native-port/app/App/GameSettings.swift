@@ -123,6 +123,23 @@ final class GameSettings {
         get { defaults.integer(forKey: "renderHeight") }
         set { defaults.set(max(0, newValue), forKey: "renderHeight") }
     }
+    /// MetalFX spatial upscaling: render low (540p/720p) for FPS, sharpen to the screen (Regeneration R007).
+    var sharperUpscaling: Bool {
+        get { defaults.bool(forKey: "sharperUpscaling") }
+        set { defaults.set(newValue, forKey: "sharperUpscaling"); PGSetSharperUpscaling(newValue ? 1 : 0) }
+    }
+    /// Steadier play when hot: frame cap steps down (fair: 60, serious/critical: 30) and back when cool.
+    var steadyWhenHot: Bool {
+        get { defaults.bool(forKey: "steadyWhenHot") }
+        set { defaults.set(newValue, forKey: "steadyWhenHot") }
+    }
+    /// The player's own graphics details over the preset: engine option -> value ("shadowQuality": "-1").
+    /// A detail not listed follows the preset. Kept when the preset changes. Applies at the next launch.
+    var graphicsOverrides: [String: String] {
+        get { defaults.dictionary(forKey: "graphicsOverrides") as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: "graphicsOverrides") }
+    }
+
     var matchScreenShape: Bool {
         get { defaults.object(forKey: "matchScreenShape") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "matchScreenShape") }

@@ -34,9 +34,19 @@ enum PerformanceSettings {
         set { defaults.set(newValue, forKey: "expSmallerEngineHeaps") }
     }
 
+    /// Engine worker threads (PG_ENGINE_CORES). 0 keeps the tested default of 2. On A17/A18/A19 phones the
+    /// main thread waits ~40% of a frame for 2 workers (visibility/PVS jobs); 3-4 can raise FPS but warms the
+    /// phone more. Experimental: compare FPS and heat in the log before keeping it.
+    static var engineCores: Int {
+        get { [0, 3, 4].contains(defaults.integer(forKey: "expEngineCores")) ? defaults.integer(forKey: "expEngineCores") : 0 }
+        set { defaults.set(newValue, forKey: "expEngineCores") }
+    }
+
     /// Call before PGStartEngine (GraphicsOptions.apply).
     static func applyBeforeBoot() {
         func off(_ name: String, _ value: String) { if getenv(name) == nil { setenv(name, value, 1) } }
+        // A test launch's own PG_ENGINE_CORES wins; otherwise the Settings choice (or the default 2).
+        if engineCores > 0 { off("PG_ENGINE_CORES", String(engineCores)) }
         if !smarterTextureLoading { off("PG_GUARD_POOL_ROOM", "0") }
         if !lighterBigTextures { off("PG_BIG_MIP_SKIP", "0") }
         if !fastEngineThreads { off("PG_ENGINE_QOS", "off"); off("PG_QUERY_COMMIT_MS", "2") }
@@ -52,6 +62,6 @@ enum PerformanceSettings {
     }
 
     static var summary: String {
-        "R007 engine: smarter textures \(smarterTextureLoading ? "on" : "off"), lighter big textures \(lighterBigTextures ? "on" : "off"), fast threads \(fastEngineThreads ? "on" : "off"), compressed alpha \(compressedAlphaTextures ? "on" : "off"), small heaps \(smallerEngineHeaps ? "on" : "off"); distance streaming \(StreamingSettings.distanceStreaming ? "on" : "off"), reserve \(StreamingSettings.selectedReserveMB) MiB, \(StreamingSettings.reclaimDistance) m; texture budget \(StreamingSettings.textureBudgetMB) MiB (0 automatic)."
+        "R007 engine: smarter textures \(smarterTextureLoading ? "on" : "off"), lighter big textures \(lighterBigTextures ? "on" : "off"), fast threads \(fastEngineThreads ? "on" : "off"), compressed alpha \(compressedAlphaTextures ? "on" : "off"), small heaps \(smallerEngineHeaps ? "on" : "off"), engine cores \(engineCores == 0 ? "2 (default)" : String(engineCores)); distance streaming \(StreamingSettings.distanceStreaming ? "on" : "off"), reserve \(StreamingSettings.selectedReserveMB) MiB, \(StreamingSettings.reclaimDistance) m; texture budget \(StreamingSettings.textureBudgetMB) MiB (0 automatic)."
     }
 }

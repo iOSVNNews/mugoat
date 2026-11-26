@@ -622,6 +622,15 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
         var cleanModel = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if cleanModel == "mbs1k" { cleanModel = "mbslk" }
         guard !cleanModel.isEmpty else { return }
+        // Opened from Settings without a handler: still report loading progress and the exact
+        // failure reason on the game screen.
+        if NativePortViewController.current != nil {
+            let target = cleanModel
+            (navigationController as UIViewController? ?? self).dismiss(animated: true) {
+                _ = NativePortViewController.requestVehicleSpawn(target)
+            }
+            return
+        }
         let started = cleanModel.withCString { MugoatSpawnVehicleNamed($0) }
         if started {
             showAlert(L10n.text("Đã gọi xe"), String(format: L10n.text("Đang nạp model '%@'. Xe sẽ xuất hiện ngay trước mặt nhân vật!"), cleanModel))

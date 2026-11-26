@@ -9,6 +9,8 @@ DerivedData/
 .idea/
 
 *.zip
+# Menyoo bundled into the IPA (BundledMenyoo.swift) must reach CI
+!native-port/app/Resources/BundledMenyoo.zip
 *.ipa
 *.wasm
 *.cwasm

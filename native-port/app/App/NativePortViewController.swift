@@ -78,6 +78,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private var bootedPreset = GameSettings.shared.graphicsPreset
     /// Render height multiplier while the phone is hot (1 = the chosen resolution).
     private var thermalScale = 1.0
+    /// Frame limit set because of heat (-1 none yet); see applyThermalFrameLimit.
+    private var thermalFrameLimit: Int32 = -1
     private var bootedMode: GameMode?
     private var stableTimer: Timer?
     private var healthTimer: Timer?
@@ -120,7 +122,21 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     override var prefersPointerLocked: Bool { engineStarted && GameSettings.shared.keyboardMouse && KeyboardMouse.shared.hasMouse }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
 
+    /// Every vehicle spawn path (cheat menu, mod manager, typed model) reports through the game screen.
+    static weak var current: NativePortViewController?
+    private var spawningModel: String?
+    private var spawnStartedAt = Date()
+    private var cheatToastHide: DispatchWorkItem?
+
+    /// Mod manager opened without a handler (Settings › Mods) still gets the same spawn feedback.
+    static func requestVehicleSpawn(_ model: String) -> Bool {
+        guard let current else { return false }
+        current.spawnVehicle(model)
+        return true
+    }
+
     override func viewDidLoad() {
+        NativePortViewController.current = self
         super.viewDidLoad()
         UIApplication.shared.isIdleTimerDisabled = true
         let device = MTLCreateSystemDefaultDevice()
@@ -299,6 +315,9 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         if GameSettings.shared.frameRateCap == 0 {
             let top = Float(UIScreen.main.maximumFramesPerSecond)
             displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, top), maximum: top, preferred: top)
+        } else {
+            // HUD and input polling need not run at 120 Hz for a 30/60 FPS game (less CPU and battery).
+            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         }
         displayLink?.add(to: .main, forMode: .common)
         NotificationCenter.default.addObserver(self, selector: #selector(handleAudioEngineConfigurationChange), name: .AVAudioEngineConfigurationChange, object: audioEngine)
@@ -520,67 +539,17 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         if let rootNote { appendLog(rootNote) }
         // The game's own settings.xml only holds graphics and display options. Some choices in the
         // game's pause menu or auto-detection (MSAA, TXAA, tessellation, shader quality 2) crash Metal
-        // or trigger out-of-memory. Overwrite with a sanitized safe baseline before each launch.
-        let safeSettingsXml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <Settings>
-          <version value="27" />
-          <configSource>SMC_AUTO</configSource>
-          <graphics>
-            <TextureQuality value="0" />
-            <ShaderQuality value="1" />
-            <ShadowQuality value="1" />
-            <ReflectionQuality value="1" />
-            <ReflectionMSAA value="0" />
-            <SSAO value="0" />
-            <AnisotropicFiltering value="0" />
-            <MSAA value="0" />
-            <MSAAFragments value="0" />
-            <MSAAPostProcess value="0" />
-            <WaterQuality value="0" />
-            <ParticleQuality value="0" />
-            <GrassQuality value="0" />
-            <DeepSurfaceQuality value="0" />
-            <PedLodBias value="0.200000" />
-            <VehicleLodBias value="0.000000" />
-            <Shadow_Distance value="1.000000" />
-            <Shadow_SoftShadows value="0" />
-            <Shadow_ParticleShadows value="false" />
-            <Shadow_SplitZStart value="0.930000" />
-            <Shadow_SplitZEnd value="0.890000" />
-            <Shadow_aircraftExpBloom value="0.300000" />
-            <Shadow_DisableScreenSizeCheck value="false" />
-            <Reflection_MipBlur value="true" />
-            <FXAA value="true" />
-            <TXAA value="false" />
-            <Lighting_FogVolumes value="false" />
-            <Shader_SSA value="false" />
-            <DX_Version value="2" />
-            <CityDensity value="0.000000" />
-            <PedVarietyMultiplier value="0.000000" />
-            <VehicleVarietyMultiplier value="0.000000" />
-            <PostFX value="0" />
-            <DoF value="false" />
-            <HdStreamingInFlight value="false" />
-            <MaxLodScale value="0.000000" />
-            <MotionBlurStrength value="0.000000" />
-          </graphics>
-          <system>
-            <Windowed value="2" />
-          </system>
-          <video>
-            <Windowed value="2" />
-            <VSync value="1" />
-          </video>
-        </Settings>
-        """
+        // or trigger out-of-memory, so it is rewritten before each launch: those switches stay off, and
+        // shadows, reflections, textures, grass, effects and density follow the chosen preset and the
+        // player's own details (GraphicsConfiguration.settingsXML) instead of fixed high values.
+        let safeSettingsXml = GraphicsConfiguration.settingsXML(GameSettings.shared)
         for mode in ["userdata", "sandbox"] {
             let dir = "\(root)/\(mode)/Documents/Rockstar Games/GTA V"
             let settingsPath = "\(dir)/settings.xml"
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             if let data = safeSettingsXml.data(using: .utf8) {
                 try? data.write(to: URL(fileURLWithPath: settingsPath))
-                appendLog("Sanitized GTA V graphics settings to safe baseline (\(mode)).")
+                appendLog("GTA V settings.xml written from the graphics preset (\(mode)).")
             }
         }
         var effectiveManifest = path
@@ -1124,6 +1093,21 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         appendLog("Mods: a script asks for text: \(String(cString: title))")
     }
 
+    /// Searchable list of every vehicle the running game has; a tap spawns it with full progress/error feedback.
+    private func showVehicleList() {
+        guard presentedViewController == nil else { return }
+        guard engineStarted else {
+            showCheatToast(L10n.text("Cần vào game trước khi triệu hồi xe"))
+            return
+        }
+        touchControls.reset()
+        let list = VehicleSpawnViewController()
+        list.vehicleSelected = { [weak self] model in self?.spawnVehicle(model) }
+        let navigation = UINavigationController(rootViewController: list)
+        Theme.styleNavigation(navigation)
+        present(navigation, animated: true)
+    }
+
     private func showModManager() {
         guard presentedViewController == nil else { return }
         touchControls.reset()
@@ -1170,6 +1154,9 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             },
             onOpenMods: { [weak self] in
                 self?.showModManager()
+            },
+            onOpenVehicleList: { [weak self] in
+                self?.showVehicleList()
             }
         )
         let host = UIHostingController(rootView: cheatView)
@@ -1190,23 +1177,28 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         return label
     }()
 
-    private func showCheatToast(_ message: String) {
-        cheatToastLabel.text = "  ⚡ \(message)  "
-        cheatToastLabel.sizeToFit()
-        cheatToastLabel.frame.size.width += 28
-        cheatToastLabel.frame.size.height += 14
-        cheatToastLabel.center = CGPoint(x: view.bounds.midX, y: max(view.safeAreaInsets.top, 20) + 25)
+    /// `duration` seconds on screen; a newer message replaces the text and restarts the timer
+    /// (spawn progress updates every second without the old fade hiding it).
+    private func showCheatToast(_ message: String, duration: TimeInterval = 2.5) {
+        cheatToastLabel.numberOfLines = 0
+        cheatToastLabel.text = "⚡ \(message)"
+        let maxWidth = max(240, view.bounds.width - 140)
+        let fitted = cheatToastLabel.sizeThatFits(CGSize(width: maxWidth - 28, height: .greatestFiniteMagnitude))
+        cheatToastLabel.frame.size = CGSize(width: min(maxWidth, fitted.width + 28), height: fitted.height + 16)
+        cheatToastLabel.center = CGPoint(x: view.bounds.midX,
+                                         y: max(view.safeAreaInsets.top, 20) + 10 + cheatToastLabel.frame.height / 2)
         if cheatToastLabel.superview == nil {
             view.addSubview(cheatToastLabel)
         }
         view.bringSubviewToFront(cheatToastLabel)
-        UIView.animate(withDuration: 0.2) {
-            self.cheatToastLabel.alpha = 1
-        } completion: { _ in
-            UIView.animate(withDuration: 0.3, delay: 2.5, options: .curveEaseOut) {
-                self.cheatToastLabel.alpha = 0
-            }
+        cheatToastHide?.cancel()
+        cheatToastLabel.layer.removeAllAnimations()
+        UIView.animate(withDuration: 0.2) { self.cheatToastLabel.alpha = 1 }
+        let hide = DispatchWorkItem { [weak self] in
+            UIView.animate(withDuration: 0.3) { self?.cheatToastLabel.alpha = 0 }
         }
+        cheatToastHide = hide
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: hide)
     }
 
     private func spawnVehicle(_ model: String) {
@@ -1224,29 +1216,76 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         }
         let started = clean.withCString { MugoatSpawnVehicleNamed($0) }
         if started {
-            showCheatToast(String(format: L10n.text("Đang triệu hồi: %@"), clean))
+            spawningModel = clean
+            spawnStartedAt = Date()
+            // The game thread spawns only during normal play (NativeVehicleSpawn.inc).
+            if PGPauseMenuActive() { PGRequestPauseMenu() }
+            showCheatToast(String(format: L10n.text("Đang triệu hồi: %@"), clean), duration: 60)
             appendLog("Vehicle spawn requested: \(clean)")
             watchVehicleSpawn(clean)
+        } else if let pending = spawningModel {
+            showCheatToast(String(format: L10n.text("Đang nạp xe '%@' — chờ xe này xong rồi hãy gọi '%@'."), pending, clean), duration: 4)
+            appendLog("Vehicle spawn \(clean) refused: \(pending) still loading")
         } else {
             showCheatToast(L10n.text("Hệ thống đang bận triệu hồi xe khác!"))
         }
     }
 
-    /// Reports how a spawn ended: the engine needs a few frames to stream the model (mods take longer).
+    /// Final message for a finished spawn, nil while the engine is still waiting or loading.
+    private static func vehicleSpawnResult(_ status: PGVehicleSpawnStatus, model: String) -> String? {
+        switch status {
+        case PGVehicleSpawnIdle, PGVehicleSpawnWaiting, PGVehicleSpawnLoading:
+            return nil
+        case PGVehicleSpawnSucceeded:
+            return String(format: L10n.text("Đã triệu hồi: %@"), model)
+        case PGVehicleSpawnUnavailable:
+            return String(format: L10n.text("'%@': game không có model xe này (sai tên, mod chưa được nạp — khởi động lại game sau khi cài mod — hoặc là tàu hoả)."), model)
+        case PGVehicleSpawnTimedOut:
+            return String(format: L10n.text("'%@': tải model quá 30 giây. Mod quá nặng hoặc thiếu file phụ thuộc; thử lại ở chỗ thoáng."), model)
+        case PGVehicleSpawnNotReady:
+            return String(format: L10n.text("'%@': game chưa sẵn sàng (đang tạm dừng, đang tải cảnh hoặc đổi nhiệm vụ). Quay lại chơi bình thường rồi gọi lại."), model)
+        case PGVehicleSpawnLowMemory:
+            return String(format: L10n.text("'%@': không đủ RAM trống để gọi xe an toàn. Ra chỗ vắng hơn, bỏ bớt xe hoặc hạ đồ hoạ."), model)
+        case PGVehicleSpawnVehicleLimit:
+            return String(format: L10n.text("'%@': đã có 2 xe gọi từ menu đang có người ngồi. Rời khỏi 1 xe rồi thử lại."), model)
+        default:
+            return String(format: L10n.text("'%@': game không tạo được xe ở đây (CREATE_VEHICLE thất bại)."), model)
+        }
+    }
+
+    /// Shows progress every second, then the exact reason a spawn ended (NativeVehicleSpawn.inc answers
+    /// within ~40 s: up to 10 s to resume play, 30 s to stream the model).
     private func watchVehicleSpawn(_ model: String, attempt: Int = 0) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self else { return }
-            switch PGSpawnVehicleStatus() {
-            case 2:
-                self.showCheatToast(String(format: L10n.text("Đã triệu hồi: %@"), model))
-            case -1:
-                self.showCheatToast(String(format: L10n.text("Không gọi được '%@': sai tên model hoặc mod chưa được nạp (khởi động lại game sau khi cài mod)"), model))
-                self.appendLog("Vehicle spawn failed: \(model)")
-            case 1 where attempt < 140:
-                self.watchVehicleSpawn(model, attempt: attempt + 1)
-            default:
-                break
+            guard let self, self.spawningModel == model else { return }
+            let status = PGGetVehicleSpawnStatus()
+            let seconds = Int(Date().timeIntervalSince(self.spawnStartedAt))
+            if let message = Self.vehicleSpawnResult(status, model: model) {
+                self.spawningModel = nil
+                self.showCheatToast(message, duration: status == PGVehicleSpawnSucceeded ? 2.5 : 7)
+                self.appendLog("Vehicle spawn \(model): status \(status.rawValue) after \(seconds) s")
+                return
             }
+            guard attempt < 120 else {
+                self.spawningModel = nil
+                self.showCheatToast(String(format: L10n.text("'%@': game không phản hồi sau 60 giây. Quay lại chơi bình thường rồi thử lại."), model), duration: 7)
+                self.appendLog("Vehicle spawn \(model): no answer, status \(status.rawValue)")
+                return
+            }
+            if attempt % 2 == 1 {
+                let text: String
+                if status == PGVehicleSpawnLoading {
+                    text = String(format: L10n.text("%@: đang tải model (%ld giây)…"), model, seconds)
+                } else if PGPauseMenuActive() {
+                    text = String(format: L10n.text("%@: đang chờ đóng menu tạm dừng…"), model)
+                } else if PGLoadSceneActive() {
+                    text = String(format: L10n.text("%@: đang chờ tải cảnh xong…"), model)
+                } else {
+                    text = String(format: L10n.text("%@: đang chờ vào gameplay (%ld giây)…"), model, seconds)
+                }
+                self.showCheatToast(text, duration: 60)
+            }
+            self.watchVehicleSpawn(model, attempt: attempt + 1)
         }
     }
 
@@ -1279,6 +1318,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             let state = ProcessInfo.processInfo.thermalState
+            self.applyThermalFrameLimit(state)
             let scale = state == .critical ? 0.65 : state == .serious ? 0.8 : 1.0
             guard scale != self.thermalScale else { return }
             self.thermalScale = scale
@@ -1286,6 +1326,26 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             self.applyLiveResolution()
         }
     }
+    /// "Giữ FPS ổn định khi máy nóng" (Regeneration R007): a hot iPhone lowers its clocks and an uncapped
+    /// game swings between 60 and 15 FPS. While hot, the cap steps down (fair: at most 60, serious or
+    /// critical: 30) and returns to the player's choice when the phone cools or the switch is turned off.
+    private func applyThermalFrameLimit(_ state: ProcessInfo.ThermalState) {
+        guard engineStarted, ProcessInfo.processInfo.environment["PG_BENCHMARK"] == nil else { return }
+        let cap = GameSettings.shared.frameRateCap
+        let chosen: Int32 = cap == 0 ? 0 : cap == 60 ? 1 : 2
+        var limit = chosen
+        if GameSettings.shared.steadyWhenHot {
+            if state == .fair, chosen == 0 { limit = 1 }
+            if state == .serious || state == .critical { limit = 2 }
+        }
+        guard limit != thermalFrameLimit else { return }
+        if thermalFrameLimit >= 0 || limit != chosen {
+            appendLog("Thermal state \(state.rawValue): frame limit \(limit == 0 ? "off" : limit == 1 ? "60 FPS" : "30 FPS").")
+            PGSetFrameLimit(limit)
+        }
+        thermalFrameLimit = limit
+    }
+
     private func applyLiveResolution() {
         guard engineStarted else { return }
         let settings = GameSettings.shared
