@@ -1,6 +1,12 @@
 name: Build Mugoat Native IPA
 on:
   workflow_dispatch:
+    inputs:
+      mirror_server:
+        description: 'Optional game files mirror base URL (defaults to https://hml.sinimediata.com.br)'
+        required: false
+        default: 'https://hml.sinimediata.com.br'
+        type: string
   workflow_call:
 permissions:
   contents: write
@@ -108,9 +114,11 @@ jobs:
           python3 native-port/app/Tests/shader_build.py
           xcrun clang++ -std=c++20 -fobjc-arc -framework Foundation -framework Metal native-port/app/Tests/fallback_textures.mm -o "$RUNNER_TEMP/mugoat-fallback-tests"
           "$RUNNER_TEMP/mugoat-fallback-tests"
+          MIRROR_SERVER="${{ github.event.inputs.mirror_server || 'https://hml.sinimediata.com.br' }}"
+          MIRROR_SERVER="${MIRROR_SERVER%/}"
           mkdir -p "$RUNNER_TEMP/game-files/b/8b0b5899ed"
-          MUGUET_WASM_DEST="$RUNNER_TEMP/game-files/b/8b0b5899ed/game.wasm" node native-port/app/Scripts/download-wasm.cjs
-          /usr/bin/python3 native-port/app/Scripts/fetch_game_files.py --server 'https://hml.sinimediata.com.br' --out "$RUNNER_TEMP/game-files"
+          MUGUET_WASM_URL="$MIRROR_SERVER/b/8b0b5899ed/game.wasm" MUGUET_WASM_DEST="$RUNNER_TEMP/game-files/b/8b0b5899ed/game.wasm" node native-port/app/Scripts/download-wasm.cjs
+          /usr/bin/python3 native-port/app/Scripts/fetch_game_files.py --server "$MIRROR_SERVER" --out "$RUNNER_TEMP/game-files"
           /usr/bin/python3 native-port/app/Scripts/check_game_files.py --mirror "$RUNNER_TEMP/game-files"
       - name: Install build tools
         run: |

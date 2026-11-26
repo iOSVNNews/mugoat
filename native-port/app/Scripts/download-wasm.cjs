@@ -3,7 +3,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 
-const url = 'https://hml.sinimediata.com.br/b/8b0b5899ed/game.wasm';
+const url = process.env.MUGUET_WASM_URL || 'https://hml.sinimediata.com.br/b/8b0b5899ed/game.wasm';
 const total = 63201802;
 const chunkSize = 65536;
 const expectedHash = '11ca8d2c04c5e843d18ff4aea4899d72c86973c6b031df334e67c446b2ae83e0';
