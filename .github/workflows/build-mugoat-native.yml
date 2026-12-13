@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   workflow_call:
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: mugoat-native-ipa
+  group: mugoat-native-verify-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   interface-preview:
@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Build and render actual UIKit home screen
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
@@ -57,6 +59,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Normalize source and check signing metadata
         run: |
           find native-port -type f \( -name '*.sh' -o -name '*.py' -o -name '*.entitlements' -o -name '*.plist' -o -name '*.yml' -o -name '*.c' -o -name '*.h' -o -name '*.mm' -o -name '*.swift' \) -exec sed -i '' 's/\r$//' {} +
@@ -137,6 +141,16 @@ jobs:
           sh Scripts/check_runtime.sh
           clang -std=c11 -O2 Tests/bc_textures.c Source/BCTextureDecoder.c -o "$RUNNER_TEMP/mugoat-bc-tests"
           "$RUNNER_TEMP/mugoat-bc-tests"
+      # Verification branch: retain the checked build in Actions only, never in Releases.
+      - name: Upload verified IPA and report
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Mugoat-Native-IPA
+          path: |
+            native-port/Mugoat-AppleID-Free.ipa
+            native-port/Native-IPA-Free-validation.json
+            native-port/SHA256SUMS.txt
+          if-no-files-found: error
       - name: Encrypt output
         working-directory: native-port
         env:
@@ -144,15 +158,6 @@ jobs:
         run: |
           node app/Scripts/ipa-artifact.cjs encrypt Mugoat-AppleID-Free.ipa Mugoat-AppleID-Free.enc
           node app/Scripts/ipa-artifact.cjs encrypt Mugoat-Cert-Paid.ipa Mugoat-Cert-Paid.enc
-      - name: Publish Mugoat.ipa to Release v2.0
-        working-directory: native-port
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          cp Mugoat-AppleID-Free.ipa Mugoat.ipa
-          gh release view v2.0 --repo "$GITHUB_REPOSITORY" || gh release create v2.0 --title "Mugoat iOS v2.0 — Voice Chat 3D Proximity, Sandbox Online, Fix Loa & Tối Ưu Độ Ổn Định" --notes "Bản phát hành chính thức Mugoat iOS v2.0" --repo "$GITHUB_REPOSITORY"
-          gh release upload v2.0 Mugoat.ipa SHA256SUMS.txt Native-IPA-Free-validation.json --repo "$GITHUB_REPOSITORY" --clobber
-          gh release upload v1.1.7 Mugoat.ipa SHA256SUMS.txt Native-IPA-Free-validation.json --repo "$GITHUB_REPOSITORY" --clobber || true
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: Mugoat-Native-IPAs-encrypted
@@ -162,11 +167,6 @@ jobs:
             native-port/SHA256SUMS.txt
             native-port/Native-IPA-*-validation.json
           if-no-files-found: error
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: Mugoat-Native-IPA
-          path: native-port/Mugoat-AppleID-Free.ipa
-          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
