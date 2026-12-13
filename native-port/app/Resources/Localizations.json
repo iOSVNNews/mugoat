@@ -41,7 +41,7 @@
   },
   "Save game": {
     "en": "Save game",
-    "vi": "Save game"
+    "vi": "Bản lưu"
   },
   "Thiết lập trải nghiệm": {
     "en": "Your experience",
@@ -1364,12 +1364,12 @@
     "vi": "Để đủ dung lượng, tệp nén được giải phóng dần trong khi giải nén. Nếu quá trình dừng giữa chừng, bạn cần chuẩn bị lại tệp nén."
   },
   "Language": {
-    "en": "Ngôn ngữ",
-    "vi": "Language"
+    "en": "Language",
+    "vi": "Ngôn ngữ"
   },
   "Ngôn ngữ": {
-    "en": "Ngôn ngữ",
-    "vi": "Language"
+    "en": "Language",
+    "vi": "Ngôn ngữ"
   },
   "Chọn Cốt truyện hoặc Tự do để bắt đầu.": {
     "en": "Choose Story mode or Sandbox to play.",
@@ -1938,5 +1938,365 @@
   "Ứng dụng thiếu danh sách dữ liệu game. Vui lòng cài lại bản IPA đầy đủ.": {
     "vi": "Ứng dụng thiếu danh sách dữ liệu game. Vui lòng cài lại bản IPA đầy đủ.",
     "en": "The app is missing its game file manifest. Please reinstall the complete IPA."
+  },
+  "Tiện ích": {
+    "en": "Tools",
+    "vi": "Tiện ích"
+  },
+  "Tools": {
+    "en": "Tools",
+    "vi": "Tiện ích"
+  },
+  "Trực tuyến": {
+    "en": "Online",
+    "vi": "Trực tuyến"
+  },
+  "Online": {
+    "en": "Online",
+    "vi": "Trực tuyến"
+  },
+  "Ngoại tuyến": {
+    "en": "Offline",
+    "vi": "Ngoại tuyến"
+  },
+  "Bản đồ": {
+    "en": "Map",
+    "vi": "Bản đồ"
+  },
+  "Map": {
+    "en": "Map",
+    "vi": "Bản đồ"
+  },
+  "Cần kiểm tra": {
+    "en": "Needs review",
+    "vi": "Cần kiểm tra"
+  },
+  "Needs review": {
+    "en": "Needs review",
+    "vi": "Cần kiểm tra"
+  },
+  "Cần xử lý": {
+    "en": "Action required",
+    "vi": "Cần xử lý"
+  },
+  "Action required": {
+    "en": "Action required",
+    "vi": "Cần xử lý"
+  },
+  "Bản lưu": {
+    "en": "Save game",
+    "vi": "Bản lưu"
+  },
+  "Ghi phiên bản này khi báo lỗi.": {
+    "en": "Include this version when reporting an issue.",
+    "vi": "Ghi phiên bản này khi báo lỗi."
+  },
+  "Include this version when reporting an issue.": {
+    "en": "Include this version when reporting an issue.",
+    "vi": "Ghi phiên bản này khi báo lỗi."
+  },
+  "Bàn phím": {
+    "en": "Keyboard",
+    "vi": "Bàn phím"
+  },
+  "Keyboard": {
+    "en": "Keyboard",
+    "vi": "Bàn phím"
+  },
+  "Không thể mở thư mục đã chọn": {
+    "en": "Can't open the selected folder",
+    "vi": "Không thể mở thư mục đã chọn"
+  },
+  "Can't open the selected folder": {
+    "en": "Can't open the selected folder",
+    "vi": "Không thể mở thư mục đã chọn"
+  },
+  "Chọn lại thư mục trong Tệp rồi kiểm tra lại.": {
+    "en": "Select the folder in Files again, then recheck.",
+    "vi": "Chọn lại thư mục trong Tệp rồi kiểm tra lại."
+  },
+  "Select the folder in Files again, then recheck.": {
+    "en": "Select the folder in Files again, then recheck.",
+    "vi": "Chọn lại thư mục trong Tệp rồi kiểm tra lại."
+  },
+  "Trong thư mục Mugoat": {
+    "en": "In the Mugoat folder",
+    "vi": "Trong thư mục Mugoat"
+  },
+  "In the Mugoat folder": {
+    "en": "In the Mugoat folder",
+    "vi": "Trong thư mục Mugoat"
+  },
+  "Đã chấp nhận %d tệp lỗi": {
+    "en": "Accepted files with issues: %d",
+    "vi": "Đã chấp nhận %d tệp lỗi"
+  },
+  "Accepted files with issues: %d": {
+    "en": "Accepted files with issues: %d",
+    "vi": "Đã chấp nhận %d tệp lỗi"
+  },
+  "Chưa kiểm tra kết nối": {
+    "en": "Connection not checked",
+    "vi": "Chưa kiểm tra kết nối"
+  },
+  "Connection not checked": {
+    "en": "Connection not checked",
+    "vi": "Chưa kiểm tra kết nối"
+  },
+  "Đang kiểm tra kết nối…": {
+    "en": "Checking connection…",
+    "vi": "Đang kiểm tra kết nối…"
+  },
+  "Checking connection…": {
+    "en": "Checking connection…",
+    "vi": "Đang kiểm tra kết nối…"
+  },
+  "Đã kết nối": {
+    "en": "Connected",
+    "vi": "Đã kết nối"
+  },
+  "Connected": {
+    "en": "Connected",
+    "vi": "Đã kết nối"
+  },
+  "Không thể kết nối. Kiểm tra địa chỉ máy chủ.": {
+    "en": "Can't connect. Check the server address.",
+    "vi": "Không thể kết nối. Kiểm tra địa chỉ máy chủ."
+  },
+  "Can't connect. Check the server address.": {
+    "en": "Can't connect. Check the server address.",
+    "vi": "Không thể kết nối. Kiểm tra địa chỉ máy chủ."
+  },
+  "Tệp game chỉ có trong iCloud": {
+    "en": "Game files are in iCloud",
+    "vi": "Tệp game chỉ có trong iCloud"
+  },
+  "Game files are in iCloud": {
+    "en": "Game files are in iCloud",
+    "vi": "Tệp game chỉ có trong iCloud"
+  },
+  "Một số tệp game bị lỗi": {
+    "en": "Some game files are damaged",
+    "vi": "Một số tệp game bị lỗi"
+  },
+  "Some game files are damaged": {
+    "en": "Some game files are damaged",
+    "vi": "Một số tệp game bị lỗi"
+  },
+  "Thiếu một số tệp game": {
+    "en": "Some game files are missing",
+    "vi": "Thiếu một số tệp game"
+  },
+  "Some game files are missing": {
+    "en": "Some game files are missing",
+    "vi": "Thiếu một số tệp game"
+  },
+  "Khám phá bản đồ theo cách của bạn.": {
+    "en": "Explore the map at your own pace.",
+    "vi": "Khám phá bản đồ theo cách của bạn."
+  },
+  "Explore the map at your own pace.": {
+    "en": "Explore the map at your own pace.",
+    "vi": "Khám phá bản đồ theo cách của bạn."
+  },
+  "Tắt hẳn app rồi mở lại": {
+    "en": "Close and reopen the app",
+    "vi": "Tắt hẳn app rồi mở lại"
+  },
+  "Close and reopen the app": {
+    "en": "Close and reopen the app",
+    "vi": "Tắt hẳn app rồi mở lại"
+  },
+  "Hãy tắt hẳn ứng dụng (vuốt lên khỏi đa nhiệm) rồi mở lại. Nếu lỗi lặp lại, gửi file native-port-previous.log trong thư mục Mugoat.": {
+    "en": "Close the app from the app switcher, then reopen it. If this happens again, include native-port-previous.log from the Mugoat folder in your report.",
+    "vi": "Hãy tắt hẳn ứng dụng (vuốt lên khỏi đa nhiệm) rồi mở lại. Nếu lỗi lặp lại, gửi file native-port-previous.log trong thư mục Mugoat."
+  },
+  "Close the app from the app switcher, then reopen it. If this happens again, include native-port-previous.log from the Mugoat folder in your report.": {
+    "en": "Close the app from the app switcher, then reopen it. If this happens again, include native-port-previous.log from the Mugoat folder in your report.",
+    "vi": "Hãy tắt hẳn ứng dụng (vuốt lên khỏi đa nhiệm) rồi mở lại. Nếu lỗi lặp lại, gửi file native-port-previous.log trong thư mục Mugoat."
+  },
+  "Giữ nguyên thiết lập cũ": {
+    "en": "Keep previous settings",
+    "vi": "Giữ nguyên thiết lập cũ"
+  },
+  "Keep previous settings": {
+    "en": "Keep previous settings",
+    "vi": "Giữ nguyên thiết lập cũ"
+  },
+  "Đã đặt lại độ phân giải về Tự động": {
+    "en": "Resolution reset to Auto",
+    "vi": "Đã đặt lại độ phân giải về Tự động"
+  },
+  "Resolution reset to Auto": {
+    "en": "Resolution reset to Auto",
+    "vi": "Đã đặt lại độ phân giải về Tự động"
+  },
+  "Tự động hạ đồ họa để tương thích": {
+    "en": "Graphics lowered for compatibility",
+    "vi": "Tự động hạ đồ họa để tương thích"
+  },
+  "Graphics lowered for compatibility": {
+    "en": "Graphics lowered for compatibility",
+    "vi": "Tự động hạ đồ họa để tương thích"
+  },
+  "Nút lái trái/phải": {
+    "en": "Left and right steering buttons",
+    "vi": "Nút lái trái/phải"
+  },
+  "Left and right steering buttons": {
+    "en": "Left and right steering buttons",
+    "vi": "Nút lái trái/phải"
+  },
+  "Dùng hai nút trái/phải thay cho cần lái khi đi xe, xe máy, thuyền": {
+    "en": "Use two buttons instead of a steering stick when driving, riding or boating",
+    "vi": "Dùng hai nút trái/phải thay cho cần lái khi đi xe, xe máy, thuyền"
+  },
+  "Use two buttons instead of a steering stick when driving, riding or boating": {
+    "en": "Use two buttons instead of a steering stick when driving, riding or boating",
+    "vi": "Dùng hai nút trái/phải thay cho cần lái khi đi xe, xe máy, thuyền"
+  },
+  "RAM cho game": {
+    "en": "Game memory",
+    "vi": "RAM cho game"
+  },
+  "Game memory": {
+    "en": "Game memory",
+    "vi": "RAM cho game"
+  },
+  "Toàn bộ RAM (%.1f GB)": {
+    "en": "All memory (%.1f GB)",
+    "vi": "Toàn bộ RAM (%.1f GB)"
+  },
+  "All memory (%.1f GB)": {
+    "en": "All memory (%.1f GB)",
+    "vi": "Toàn bộ RAM (%.1f GB)"
+  },
+  "Nhập số MB…": {
+    "en": "Enter MB…",
+    "vi": "Nhập số MB…"
+  },
+  "Enter MB…": {
+    "en": "Enter MB…",
+    "vi": "Nhập số MB…"
+  },
+  "Nhập số MB game được dùng (3072 – %d). Để trống hoặc 0 để dùng toàn bộ RAM.": {
+    "en": "Enter a memory limit in MB (3072 – %d). Leave blank or enter 0 to use all memory.",
+    "vi": "Nhập số MB game được dùng (3072 – %d). Để trống hoặc 0 để dùng toàn bộ RAM."
+  },
+  "Enter a memory limit in MB (3072 – %d). Leave blank or enter 0 to use all memory.": {
+    "en": "Enter a memory limit in MB (3072 – %d). Leave blank or enter 0 to use all memory.",
+    "vi": "Nhập số MB game được dùng (3072 – %d). Để trống hoặc 0 để dùng toàn bộ RAM."
+  },
+  "Mặc định dùng toàn bộ RAM máy. Nếu không vào được game (lỗi \"iOS could not reserve the engine memory\") hoặc game hay văng, chọn mức thấp hơn. Tối thiểu 3 GB. Áp dụng ở lần vào game sau.": {
+    "en": "The default uses all device memory. If launch fails or the game often quits, try a lower limit. Minimum 3 GB. Applies on the next launch.",
+    "vi": "Mặc định dùng toàn bộ RAM máy. Nếu không vào được game (lỗi \"iOS could not reserve the engine memory\") hoặc game hay văng, chọn mức thấp hơn. Tối thiểu 3 GB. Áp dụng ở lần vào game sau."
+  },
+  "The default uses all device memory. If launch fails or the game often quits, try a lower limit. Minimum 3 GB. Applies on the next launch.": {
+    "en": "The default uses all device memory. If launch fails or the game often quits, try a lower limit. Minimum 3 GB. Applies on the next launch.",
+    "vi": "Mặc định dùng toàn bộ RAM máy. Nếu không vào được game (lỗi \"iOS could not reserve the engine memory\") hoặc game hay văng, chọn mức thấp hơn. Tối thiểu 3 GB. Áp dụng ở lần vào game sau."
+  },
+  "Xem danh sách tệp mod, giải nén zip và quản lý thư mục Mugoat/mods": {
+    "en": "View files, extract archives and manage Mugoat/mods",
+    "vi": "Xem danh sách tệp mod, giải nén zip và quản lý thư mục Mugoat/mods"
+  },
+  "View files, extract archives and manage Mugoat/mods": {
+    "en": "View files, extract archives and manage Mugoat/mods",
+    "vi": "Xem danh sách tệp mod, giải nén zip và quản lý thư mục Mugoat/mods"
+  },
+  "Mục Cheat bị ẩn khi chơi Online để đảm bảo công bằng. Bạn có thể mở Quản lý Mod để cài đặt tệp mod.": {
+    "en": "Cheats are hidden during online play. You can still open Mod Manager.",
+    "vi": "Mục Cheat bị ẩn khi chơi Online để đảm bảo công bằng. Bạn có thể mở Quản lý Mod để cài đặt tệp mod."
+  },
+  "Cheats are hidden during online play. You can still open Mod Manager.": {
+    "en": "Cheats are hidden during online play. You can still open Mod Manager.",
+    "vi": "Mục Cheat bị ẩn khi chơi Online để đảm bảo công bằng. Bạn có thể mở Quản lý Mod để cài đặt tệp mod."
+  },
+  "Menu Cheat cho phép kích hoạt ngay các tính năng gian lận, spawn phương tiện và can thiệp game. Bạn cũng có thể mở Quản lý Mod để cài đặt tệp mod vào game.": {
+    "en": "Use the offline trainer for gameplay adjustments or open Mod Manager to manage files.",
+    "vi": "Menu Cheat cho phép kích hoạt ngay các tính năng gian lận, spawn phương tiện và can thiệp game. Bạn cũng có thể mở Quản lý Mod để cài đặt tệp mod vào game."
+  },
+  "Use the offline trainer for gameplay adjustments or open Mod Manager to manage files.": {
+    "en": "Use the offline trainer for gameplay adjustments or open Mod Manager to manage files.",
+    "vi": "Menu Cheat cho phép kích hoạt ngay các tính năng gian lận, spawn phương tiện và can thiệp game. Bạn cũng có thể mở Quản lý Mod để cài đặt tệp mod vào game."
+  },
+  "Sẵn sàng vào game": {
+    "en": "Ready to play",
+    "vi": "Sẵn sàng vào game"
+  },
+  "Ready to play": {
+    "en": "Ready to play",
+    "vi": "Sẵn sàng vào game"
+  },
+  "Đang kiểm tra dung lượng và tệp nén…": {
+    "en": "Checking space and the archive…",
+    "vi": "Đang kiểm tra dung lượng và tệp nén…"
+  },
+  "Checking space and the archive…": {
+    "en": "Checking space and the archive…",
+    "vi": "Đang kiểm tra dung lượng và tệp nén…"
+  },
+  "Đang kiểm tra từng tệp…": {
+    "en": "Checking every file…",
+    "vi": "Đang kiểm tra từng tệp…"
+  },
+  "Checking every file…": {
+    "en": "Checking every file…",
+    "vi": "Đang kiểm tra từng tệp…"
+  },
+  "Đang tải và giải nén…": {
+    "en": "Downloading and unpacking…",
+    "vi": "Đang tải và giải nén…"
+  },
+  "Downloading and unpacking…": {
+    "en": "Downloading and unpacking…",
+    "vi": "Đang tải và giải nén…"
+  },
+  "Đang giải nén…": {
+    "en": "Unpacking…",
+    "vi": "Đang giải nén…"
+  },
+  "Unpacking…": {
+    "en": "Unpacking…",
+    "vi": "Đang giải nén…"
+  },
+  "Đã giải nén %@ / %@ · %d / %d tệp": {
+    "en": "Unpacked %@ of %@ · %d of %d files",
+    "vi": "Đã giải nén %@ / %@ · %d / %d tệp"
+  },
+  "Unpacked %@ of %@ · %d of %d files": {
+    "en": "Unpacked %@ of %@ · %d of %d files",
+    "vi": "Đã giải nén %@ / %@ · %d / %d tệp"
+  },
+  "Đã kiểm tra đầy đủ %d tệp (%@).": {
+    "en": "Checked all %d files (%@).",
+    "vi": "Đã kiểm tra đầy đủ %d tệp (%@)."
+  },
+  "Checked all %d files (%@).": {
+    "en": "Checked all %d files (%@).",
+    "vi": "Đã kiểm tra đầy đủ %d tệp (%@)."
+  },
+  "Đang kiểm tra dữ liệu…": {
+    "en": "Checking your game files…",
+    "vi": "Đang kiểm tra dữ liệu…"
+  },
+  "Checking your game files…": {
+    "en": "Checking your game files…",
+    "vi": "Đang kiểm tra dữ liệu…"
+  },
+  "Chưa có dữ liệu game": {
+    "en": "No game files yet",
+    "vi": "Chưa có dữ liệu game"
+  },
+  "No game files yet": {
+    "en": "No game files yet",
+    "vi": "Chưa có dữ liệu game"
+  },
+  "Chọn một trong các cách bên dưới. Ứng dụng sẽ kiểm tra từng tệp trước khi bạn chơi.": {
+    "en": "Use one of the ways below. Whichever you choose, the app checks every file before you play.",
+    "vi": "Chọn một trong các cách bên dưới. Ứng dụng sẽ kiểm tra từng tệp trước khi bạn chơi."
+  },
+  "Use one of the ways below. Whichever you choose, the app checks every file before you play.": {
+    "en": "Use one of the ways below. Whichever you choose, the app checks every file before you play.",
+    "vi": "Chọn một trong các cách bên dưới. Ứng dụng sẽ kiểm tra từng tệp trước khi bạn chơi."
   }
 }

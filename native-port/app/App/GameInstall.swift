@@ -38,7 +38,7 @@ final class GameInstallRun {
                       progress: @escaping (GameInstallUpdate) -> Void,
                       completion: @escaping (GameInstallResult) -> Void) -> GameInstallRun {
         let run = GameInstallRun()
-        guard let manifest = EnginePaths.manifest else {
+        guard let manifest = EnginePaths.manifest, !GameFiles.manifest.isEmpty else {
             DispatchQueue.main.async { completion(.failure("The app's game file list is missing.")) }
             return run
         }
@@ -104,13 +104,14 @@ final class GameInstallRun {
         var detail: [String] = []
         switch p.phase {
         case .checking:
-            return GameInstallUpdate(title: "Checking space and the archive…", detail: "", fraction: 0)
+            return GameInstallUpdate(title: L10n.text("Checking space and the archive…"), detail: "", fraction: 0)
         case .verifying:
-            return GameInstallUpdate(title: "Checking every file…", detail: "", fraction: 1)
+            return GameInstallUpdate(title: L10n.text("Checking every file…"), detail: "", fraction: 1)
         case .finished:
             return GameInstallUpdate(title: L10n.text("Done"), detail: "", fraction: 1)
         case .downloading, .unpacking:
-            detail.append("\(size(p.extractedBytes)) of \(size(p.totalBytes)) unpacked · \(p.filesDone) of \(p.filesTotal) files")
+            detail.append(String(format: L10n.text("Đã giải nén %@ / %@ · %d / %d tệp"),
+                                 size(p.extractedBytes), size(p.totalBytes), p.filesDone, p.filesTotal))
             if p.downloadedBytes > 0 {
                 let total = p.downloadTotalBytes.map { " of " + size($0) } ?? ""
                 detail.append("Downloaded \(size(p.downloadedBytes))\(total)\(p.bytesPerSecond.map { " · " + size(Int64($0)) + "/s" } ?? "")")
@@ -120,7 +121,8 @@ final class GameInstallRun {
             }
             if p.retries > 0 { detail.append("Connection dropped \(p.retries)× and resumed") }
             if let file = p.currentFile { detail.append(file) }
-            let title = p.phase == .downloading ? "Downloading and unpacking… \(Int(p.fraction * 100))%" : "Unpacking… \(Int(p.fraction * 100))%"
+            let action = L10n.text(p.phase == .downloading ? "Downloading and unpacking…" : "Unpacking…")
+            let title = "\(action) \(Int(p.fraction * 100))%"
             return GameInstallUpdate(title: title, detail: detail.joined(separator: "\n"), fraction: p.fraction)
         }
     }

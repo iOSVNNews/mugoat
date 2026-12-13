@@ -24,6 +24,9 @@ enum GameFolder {
     static var appFolderProblem: String? { appFolderReport.map { $0.explanation.message } }
     /// Problem files in the folder in use, when the player chose Play anyway (0: all files fine).
     static private(set) var acceptedProblemCount = 0
+    // A bookmark alone doesn't mean a manual recheck succeeded. Keep the user's
+    // selection intact but don't label it ready after it became inaccessible.
+    static private(set) var needsReview = false
     /// Game archives (zip, rar, 7z) seen by the last look, which the app can unpack.
     static private(set) var archivesFound: [URL] = []
 
@@ -33,6 +36,8 @@ enum GameFolder {
     static var appFolder: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
 
     static func clear() {
+        needsReview = false
+        acceptedProblemCount = 0
         for key in [bookmarkKey, nameKey, subpathKey, inAppKey] { UserDefaults.standard.removeObject(forKey: key) }
     }
 
@@ -47,6 +52,8 @@ enum GameFolder {
         let previous = appFolderReport?.explanation.message
         appFolderReport = nil
         let scan = GameFiles.scan(appFolder)
+        // A selection made in Files during the scan takes precedence.
+        if isChosen && !inAppFolder { return false }
         archivesFound = scan.archives
         guard let best = scan.best else {
             if inAppFolder { log("The game folder is no longer in the app's folder."); clear() }
@@ -62,6 +69,7 @@ enum GameFolder {
             if inAppFolder { clear() }
             return false
         }
+        needsReview = false
         acceptedProblemCount = best.problems.count
         if !inAppFolder || UserDefaults.standard.string(forKey: subpathKey) != subpath {
             log("Game folder found in the app's folder: \(subpath) (\(best.isComplete ? "all \(best.fileCount) files checked" : "\(best.problems.count) problem files, played anyway"))")
@@ -112,6 +120,7 @@ enum GameFolder {
             UserDefaults.standard.set(false, forKey: inAppKey)
             UserDefaults.standard.set(subpath, forKey: subpathKey)
             UserDefaults.standard.set(displayName(best.data), forKey: nameKey)
+            needsReview = false
             acceptedProblemCount = best.problems.count
             log("Game folder accepted: data at \(subpath.isEmpty ? "(the picked folder)" : subpath), all \(best.fileCount) files checked")
             return .accepted(best)
@@ -125,7 +134,7 @@ enum GameFolder {
     /// A folder with a few damaged or missing files can still be used, at the player's risk: the
     /// game may crash where it needs them. Not for iCloud-only files, which can't be read at all.
     static func playAnywayAllowed(_ report: GameFiles.Report) -> Bool {
-        !report.isComplete && report.inICloud.isEmpty && report.problems.count <= 20
+        report.canReviewProblems
     }
     private static func accepted(_ report: GameFiles.Report, subpath: String) -> Bool {
         guard let saved = UserDefaults.standard.string(forKey: acceptedKey) else { return false }
@@ -170,8 +179,12 @@ enum GameFolder {
 
     /// Checks every file of the game in use (Settings › Check game files).
     static func checkChosen() -> GameFiles.Report? {
-        guard let data = open() else { return nil }
-        return GameFiles.check(data)
+        guard let data = open() else { needsReview = true; return nil }
+        let report = GameFiles.check(data)
+        let subpath = UserDefaults.standard.string(forKey: subpathKey) ?? ""
+        needsReview = !report.isComplete && !accepted(report, subpath: subpath)
+        acceptedProblemCount = needsReview ? 0 : report.problems.count
+        return report
     }
 
     // MARK: Helpers

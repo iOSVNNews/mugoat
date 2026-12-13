@@ -13,12 +13,14 @@ final class SettingsViewController: UITableViewController {
     var editLayout: (() -> Void)?
     var targetingChanged: (() -> Void)?
     var gameModeChanged: (() -> Void)?
+    var languageChanged: (() -> Void)?
     var openCheat: (() -> Void)?
     var openMods: (() -> Void)?
     var openSaves: (() -> Void)?
 
     private enum Section: Int, CaseIterable { case cheat, mode, graphics, controls, gyro, files, device }
     private let preloader = AssetPreloader.shared
+    private enum SupportRow: Int, CaseIterable { case device, logs, saves, language }
     /// Rows shown in the Game files section, rebuilt from the preloader's phase.
     private enum FileRow { case status, start, pause, resume, cancel, remove }
     private var fileRows: [FileRow] = []
@@ -40,7 +42,9 @@ final class SettingsViewController: UITableViewController {
         super.viewDidLoad()
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         navigationItem.rightBarButtonItem?.tintColor = Theme.accent
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+        tableView.tintColor = Theme.accent
+        tableView.estimatedRowHeight = 58
+        tableView.rowHeight = UITableView.automaticDimension
         tableView.backgroundView = Theme.dimmedBackdrop(image: "SettingsBackground")
         tableView.separatorColor = UIColor(white: 1, alpha: 0.1)
         fileRows = makeFileRows()
@@ -69,9 +73,8 @@ final class SettingsViewController: UITableViewController {
         guard let header = view as? UITableViewHeaderFooterView else { return }
         var content = header.defaultContentConfiguration()
         content.text = self.tableView(tableView, titleForHeaderInSection: section)
-        content.textProperties.font = Theme.display(15, .bold)
-        content.textProperties.color = Theme.text
-        content.textProperties.transform = .uppercase
+        content.textProperties.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: Theme.display(16, .bold))
+        content.textProperties.color = Theme.accent
         header.contentConfiguration = content
     }
     override func tableView(_ tableView: UITableView, willDisplayFooterView view: UIView, forSection section: Int) {
@@ -89,10 +92,10 @@ final class SettingsViewController: UITableViewController {
         case .cheat: return isOnline ? 1 : 2
         case .mode: return GameMode.allCases.count
         case .graphics: return settings.tier.allowed.count + 4
-        case .controls: return 12
+        case .controls: return 11
         case .gyro: return (settings.gyroAim == .off ? 1 : 3) + (settings.tiltSteer == .off ? 1 : 2)
         case .files: return fileRows.count
-        case .device: return 5
+        case .device: return SupportRow.allCases.count
         }
     }
 
@@ -126,7 +129,7 @@ final class SettingsViewController: UITableViewController {
         case .gyro:
             return L10n.text("Move the phone to fine-tune your aim; turning your body turns the camera. Tilt steering turns the phone like a steering wheel: Assist adds fine control on top of the touch steering, Tilt to steer replaces it. The straight-ahead angle is however you hold the phone when you get in.")
         case .files: return filesFooter()
-        case .device: return "Mugoat · iOSVN · \(Theme.appVersion). Chia sẻ log kèm phiên bản này khi báo lỗi."
+        case .device: return "Mugoat · iOSVN · \(Theme.appVersion)\n" + L10n.text("Ghi phiên bản này khi báo lỗi.")
         }
     }
 
@@ -135,6 +138,8 @@ final class SettingsViewController: UITableViewController {
         cell.selectionStyle = .default
         var content = cell.defaultContentConfiguration()
         content.secondaryTextProperties.color = .secondaryLabel
+        content.textProperties.numberOfLines = 0
+        content.secondaryTextProperties.numberOfLines = 0
         let presets = settings.tier.allowed
         switch Section(rawValue: indexPath.section)! {
         case .cheat:
@@ -223,7 +228,7 @@ final class SettingsViewController: UITableViewController {
             case 7:
                 content.text = L10n.text("Edit controls layout")
                 content.secondaryText = ControlsLayout.isCustomized ? "Customized" : "Move, resize or hide buttons"
-                content.textProperties.color = .systemBlue
+                content.textProperties.color = Theme.accent
             case 1:
                 cell.accessoryView = slider(settings.controlScale, 0.7, 1.5, label: "Button size") { [weak self] in self?.settings.controlScale = $0; self?.controlsChanged?() }
                 content.text = "Button size"
@@ -255,7 +260,7 @@ final class SettingsViewController: UITableViewController {
                     self?.settings.keyboardMouse = $0
                     if !$0 { KeyboardMouse.shared.releaseAll() }
                 }
-            case 11:
+            case 9:
                 content.text = L10n.text("Nút lái trái/phải")
                 content.secondaryText = L10n.text("Dùng hai nút trái/phải thay cho cần lái khi đi xe, xe máy, thuyền")
                 cell.accessoryView = toggle(settings.steeringButtons, label: L10n.text("Nút lái trái/phải")) { [weak self] in
@@ -265,10 +270,11 @@ final class SettingsViewController: UITableViewController {
                 content.text = L10n.text("Đảo ngược trục dọc (Invert Y)")
                 content.secondaryText = L10n.text("Kéo lên để nhìn xuống, kéo xuống để nhìn lên")
                 cell.accessoryView = toggle(settings.invertLookY, label: L10n.text("Đảo ngược trục dọc")) { [weak self] in self?.settings.invertLookY = $0 }
-            default:
+            case 4:
                 content.text = L10n.text("Fire also aims")
                 content.secondaryText = L10n.text("Fire locks on first, like the classic mobile GTA games")
                 cell.accessoryView = toggle(settings.fireAlsoAims, label: L10n.text("Fire also aims")) { [weak self] in self?.settings.fireAlsoAims = $0 }
+            default: assertionFailure("Unmapped control row")
             }
         case .gyro:
             let aimRows = settings.gyroAim == .off ? 1 : 3
@@ -328,27 +334,25 @@ final class SettingsViewController: UITableViewController {
         case .files:
             configureFileCell(cell, &content, fileRows[indexPath.row])
         case .device:
-            if indexPath.row == 4 {
+            guard let support = SupportRow(rawValue: indexPath.row) else { return cell }
+            switch support {
+            case .language:
                 content.text = "Tiếng Việt / English"
                 content.secondaryText = L10n.language == "en" ? "English" : "Tiếng Việt"
                 cell.accessoryType = .disclosureIndicator
-            } else if indexPath.row == 3 {
+            case .saves:
                 content.text = L10n.text("Save game & sao lưu")
                 content.secondaryText = L10n.text("Xem tệp lưu, xuất bản sao hoặc khôi phục")
                 cell.accessoryType = .disclosureIndicator
-            } else if indexPath.row == 0 {
+            case .device:
                 content.text = settings.tier.summary
                 content.textProperties.font = .preferredFont(forTextStyle: .footnote)
                 content.textProperties.color = .secondaryLabel
                 cell.selectionStyle = .none
-            } else if indexPath.row == 1 {
+            case .logs:
                 content.text = L10n.text("Chia sẻ nhật ký hỗ trợ")
-                content.secondaryText = L10n.text("One tap. Helps fix crashes and loading problems")
-                content.textProperties.color = .systemBlue
-            } else {
-                content.text = L10n.text("Share log")
                 content.secondaryText = L10n.text("Save or send this run's log and the previous one yourself")
-                content.textProperties.color = .systemBlue
+                content.textProperties.color = Theme.accent
             }
         }
         content.text = content.text.map(L10n.text)
@@ -369,16 +373,20 @@ final class SettingsViewController: UITableViewController {
             }
             return
         }
-        if indexPath.section == Section.device.rawValue, indexPath.row == 4 {
-            LocalizedUI.chooseLanguage(from: self) { [weak self] in
-                self?.title = L10n.text("Cài đặt Mugoat")
-                self?.tableView.reloadData()
+        if indexPath.section == Section.device.rawValue, let row = SupportRow(rawValue: indexPath.row) {
+            switch row {
+            case .device: break
+            case .logs: shareLogs(from: tableView.cellForRow(at: indexPath))
+            case .saves: openSaves?()
+            case .language:
+                LocalizedUI.chooseLanguage(from: self) { [weak self] in
+                    self?.title = L10n.text("Cài đặt Mugoat")
+                    self?.tableView.reloadData()
+                    self?.languageChanged?()
+                }
             }
             return
         }
-        if indexPath.section == Section.device.rawValue, indexPath.row == 3 { openSaves?(); return }
-        if indexPath.section == Section.device.rawValue, indexPath.row == 1 { shareLogs(from: tableView.cellForRow(at: indexPath)); return }
-        if indexPath.section == Section.device.rawValue, indexPath.row == 2 { shareLogs(from: tableView.cellForRow(at: indexPath)); return }
         if indexPath.section == Section.controls.rawValue, indexPath.row == 7 { editLayout?(); return }
         if indexPath.section == Section.mode.rawValue {
             guard indexPath.row < GameMode.allCases.count else { return }

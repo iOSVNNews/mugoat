@@ -84,10 +84,16 @@ final class GameSettings {
     /// GTA's targeting preference: 0 traditional lock, 1 assisted aim,
     /// 2 assisted free aim, 3 free aim. Touch play defaults to assisted.
     var targetingMode: Int {
-        get { defaults.object(forKey: "targetingMode") as? Int ?? 1 }
-        set { defaults.set(newValue, forKey: "targetingMode") }
+        get { Self.validSelection(defaults.object(forKey: "targetingMode") as? Int) }
+        set { defaults.set(Self.validSelection(newValue), forKey: "targetingMode") }
     }
-    static let targetingTitles = [L10n.text("Traditional lock-on"), L10n.text("Assisted aim"), L10n.text("Assisted free aim"), L10n.text("Free aim")]
+    private static let targetingKeys = ["Traditional lock-on", "Assisted aim", "Assisted free aim", "Free aim"]
+    // Localize on access, not once for the lifetime of the first selected language.
+    static var targetingTitles: [String] { targetingKeys.map(L10n.text) }
+    private static func validSelection(_ value: Int?) -> Int {
+        guard let value, targetingKeys.indices.contains(value) else { return 1 }
+        return value
+    }
 
     /// nil until the player has chosen on the launch screen.
     /// Only the Los Santos map is exposed in Mugoat.

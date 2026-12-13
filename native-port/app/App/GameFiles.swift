@@ -20,7 +20,10 @@ enum GameFiles {
         let fileCount: Int
         let totalBytes: UInt64
         let problems: [Problem]
-        var isComplete: Bool { problems.isEmpty }
+        var isComplete: Bool { fileCount > 0 && problems.isEmpty }
+        var canReviewProblems: Bool {
+            fileCount > 0 && !problems.isEmpty && problems.count <= 20 && inICloud.isEmpty
+        }
 
         var missing: [Problem] { problems.filter { if case .missing = $0.kind { return true }; return false } }
         var wrongSize: [Problem] { problems.filter { if case .wrongSize = $0.kind { return true }; return false } }
@@ -28,6 +31,10 @@ enum GameFiles {
 
         /// A short title and an explanation of what is wrong and what to do.
         var explanation: (title: String, message: String) {
+            if fileCount == 0 {
+                return (L10n.text("Không thể vào game"),
+                        L10n.text("Ứng dụng thiếu danh sách dữ liệu game. Vui lòng cài lại bản IPA đầy đủ."))
+            }
             if isComplete { return ("Game files OK", "All \(fileCount) game files are there and complete.") }
             var parts: [String] = []
             if !inICloud.isEmpty {
@@ -79,16 +86,33 @@ enum GameFiles {
     /// The game's file list: (path under data/, size). Read once from the app bundle.
     static let manifest: [(String, UInt64)] = {
         guard let path = EnginePaths.manifest,
-              let json = try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))) as? [String: Any],
-              let files = json["files"] as? [[Any]] else { return [] }
-        return files.compactMap { entry in
-            guard entry.count >= 2, let name = entry[0] as? String, let size = (entry[1] as? NSNumber)?.uint64Value else { return nil }
-            // The developers' debug web pages: the game never reads them, and web downloads often
-            // change their size slightly, so they're left out of the check.
-            if name.hasPrefix("common/non_final/www/") { return nil }
-            return (name, size)
-        }
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return [] }
+        return parseManifest(data)
     }()
+
+    // A partial list is not proof that all files are present. Decode required columns
+    // strictly, ignoring optional metadata and explicitly excluded debug pages only.
+    static func parseManifest(_ data: Data) -> [(String, UInt64)] {
+        struct Entry: Decodable {
+            let name: String
+            let size: UInt64
+            init(from decoder: Decoder) throws {
+                var columns = try decoder.unkeyedContainer()
+                name = try columns.decode(String.self)
+                size = try columns.decode(UInt64.self)
+            }
+        }
+        struct Manifest: Decodable { let files: [Entry] }
+        guard let list = try? JSONDecoder().decode(Manifest.self, from: data) else { return [] }
+        var files: [(String, UInt64)] = []
+        var total: UInt64 = 0
+        for entry in list.files where !entry.name.hasPrefix("common/non_final/www/") {
+            guard !entry.name.isEmpty, entry.size <= UInt64(Int64.max) - total else { return [] }
+            total += entry.size
+            files.append((entry.name, entry.size))
+        }
+        return files
+    }
 
     /// Checks every file of the game in `data` (presence and exact size). Takes well under a second.
     static func check(_ data: URL) -> Report {

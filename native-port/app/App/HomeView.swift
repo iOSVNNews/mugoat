@@ -1,348 +1,378 @@
 import UIKit
 
-/// The start screen: background art, the game's title, where the game files are, the mode choice,
-/// Play, and the way into Settings and the controls layout. The view controller keeps the logic;
-/// this view only lays things out and reports taps.
+/// The main action stays clear of the two scroll areas. Very narrow windows and
+/// accessibility text sizes use a single scrolling column in reading order.
 final class HomeView: UIView {
     enum FilesState { case ready, attention, problem, busy }
 
     let playButton = Theme.primaryButton(L10n.text("Vào game"), symbol: "play.fill")
-    let modButton = Theme.glassButton(L10n.text("Quản lý Mod"), symbol: "cube.box.fill")
-    let cheatButton = Theme.glassButton(L10n.text("Menu Cheat (Trainer)"), symbol: "sparkles")
-    let settingsButton = Theme.glassButton(L10n.text("Cài đặt & Đồ họa"), symbol: "slider.horizontal.3")
-    let layoutButton = Theme.glassButton(L10n.text("Bố trí điều khiển"), symbol: "hand.tap.fill")
-    let saveButton = Theme.glassButton(L10n.text("Save game"), symbol: "externaldrive.fill")
-    let languageButton = Theme.glassButton("VI", symbol: "globe")
-    let onlineButton = Theme.glassButton(L10n.text("Máy chủ online"), symbol: "network")
+    let modButton = Theme.glassButton("", symbol: "cube.box")
+    let cheatButton = Theme.glassButton("", symbol: "sparkles")
+    let settingsButton = Theme.glassButton("", symbol: "slider.horizontal.3")
+    let layoutButton = Theme.glassButton("", symbol: "hand.tap")
+    let saveButton = Theme.glassButton("", symbol: "externaldrive")
+    let languageButton = Theme.glassButton("", symbol: "globe")
+    let onlineButton = Theme.glassButton("", symbol: "network")
     let preloadLabel = UILabel()
     let controllerLabel = UILabel()
-    /// Taps on the game files card.
     var onFiles: (() -> Void)?
-    /// A mode card was tapped (index into GameMode.allCases).
     var onMode: ((Int) -> Void)?
 
-    private let filesCard = UIControl()
+    private let viewport = UIScrollView()
+    private let panels = UIStackView()
+    private let session = UIStackView()
+    private let tools = UIStackView()
+    private let bodyScroll = UIScrollView()
+    private let toolScroll = UIScrollView()
+    private let content = UIStackView()
+    private let shortcuts = UIStackView()
+    private var splitConstraints: [NSLayoutConstraint] = []
+    private var stackedConstraints: [NSLayoutConstraint] = []
+    private var stacked: Bool?
+
+    private let filesCard = UIButton(type: .custom)
     private let filesIcon = UIImageView()
     private let filesTitle = UILabel()
     private let filesDetail = UILabel()
     private let filesSpinner = UIActivityIndicatorView(style: .medium)
-    private var modeCards: [ModeCard] = []
+    private let modes = UIStackView()
+    private var modeButtons: [UIButton] = []
+    private var modeNames: [String] = []
     private let modeDetail = UILabel()
-    /// Sandbox only: which map (it takes the place of the mode description).
-    private let mapRow = UIStackView()
-    private var mapChips: [UIButton] = []
-    var onMap: ((Int) -> Void)?
+    private let mapLabel = UILabel()
+    private let toolsTitle = UILabel()
+    private let connectionLabel = UILabel()
+    private var online = false
+    private var actions: [(UIButton, String)] {
+        [(settingsButton, "Cài đặt & Đồ họa"), (layoutButton, "Bố trí điều khiển"),
+         (onlineButton, "Máy chủ online"), (saveButton, "Save game"),
+         (modButton, "Quản lý Mod"), (cheatButton, "Menu Cheat (Trainer)")]
+    }
 
-    init(modes: [(title: String, symbol: String)], log: UIView) {
+    init(modes choices: [(title: String, symbol: String)], log: UIView) {
         super.init(frame: .zero)
-        let backdrop = Theme.backdrop(image: "StartBackground")
-        pin(backdrop, to: self)
-
-        let icon = UIImageView(image: UIImage(named: "HomeIcon"))
-        icon.tintColor = Theme.accent
-        icon.contentMode = .scaleAspectFit
-        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 26, weight: .semibold)
-        icon.backgroundColor = .black
-        icon.layer.cornerRadius = 14
-        icon.layer.cornerCurve = .continuous
-        icon.clipsToBounds = true
-        icon.widthAnchor.constraint(equalToConstant: 52).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 52).isActive = true
-        let title = UILabel()
-        title.text = "Mugoat"
-        title.font = Theme.display(34)
-        title.textColor = Theme.text
-        title.adjustsFontSizeToFitWidth = true
-        title.minimumScaleFactor = 0.7
-        let subtitle = UILabel()
-        subtitle.text = L10n.text("iOSVN  /  CHƠI THEO CÁCH CỦA BẠN")
-        subtitle.font = Theme.body(10, .semibold)
-        subtitle.textColor = Theme.secondaryText
-        let titles = UIStackView(arrangedSubviews: [title, subtitle])
-        titles.axis = .vertical
-        titles.spacing = 2
-        languageButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
-        languageButton.setContentHuggingPriority(.required, for: .horizontal)
-        let header = UIStackView(arrangedSubviews: [icon, titles, languageButton])
-        header.spacing = 14
-        header.alignment = .center
-
-        buildFilesCard()
-
-        for (index, mode) in modes.enumerated() {
-            let card = ModeCard(title: mode.title, symbol: mode.symbol)
-            card.addAction(UIAction { [weak self] _ in self?.onMode?(index) }, for: .touchUpInside)
-            modeCards.append(card)
+        backgroundColor = Theme.night
+        let backdrop = Theme.backdrop()
+        backdrop.frame = bounds
+        backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(backdrop)
+        for panel in [session, tools] {
+            panel.axis = .vertical
+            panel.spacing = 10
+            panel.backgroundColor = Theme.surface
+            panel.layer.cornerCurve = .continuous
+            panel.layer.cornerRadius = 22
+            panel.layer.borderWidth = 1
+            panel.layer.borderColor = Theme.panelStroke.cgColor
+            panel.isLayoutMarginsRelativeArrangement = true
+            panel.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14)
+            panels.addArrangedSubview(panel)
         }
-        let modes = UIStackView(arrangedSubviews: modeCards)
-        modes.spacing = 10
-        modes.distribution = .fillEqually
-        modeDetail.font = Theme.body(13)
-        modeDetail.textColor = Theme.secondaryText
-        modeDetail.numberOfLines = 1
-        modeDetail.adjustsFontSizeToFitWidth = true
-        modeDetail.minimumScaleFactor = 0.8
 
-        let toolsTitle = UILabel()
-        toolsTitle.text = L10n.text("Thiết lập trải nghiệm")
-        toolsTitle.font = Theme.display(19, .bold)
-        toolsTitle.textColor = Theme.text
-        let toolsHint = UILabel()
-        toolsHint.text = L10n.text("Chọn cấu hình phù hợp với máy của bạn.")
-        toolsHint.font = Theme.body(13)
-        toolsHint.textColor = Theme.secondaryText
-        toolsHint.numberOfLines = 0
-        let guideLabel = UILabel()
-        guideLabel.text = L10n.text("01  Chọn dữ liệu game\n02  Chọn chế độ chơi\n03  Bấm Vào game")
-        guideLabel.font = Theme.body(13, .medium)
-        guideLabel.textColor = Theme.secondaryText
-        guideLabel.numberOfLines = 0
-        let versionLabel = UILabel()
-        versionLabel.text = "Mugoat · iOSVN · \(Theme.appVersion)"
-        versionLabel.font = Theme.body(11)
-        versionLabel.textColor = Theme.tertiaryText
-        let secondary = UIStackView(arrangedSubviews: [toolsTitle, toolsHint, modButton, cheatButton, settingsButton, layoutButton, onlineButton, saveButton, guideLabel, versionLabel])
-        secondary.axis = .vertical
-        secondary.spacing = 12
-        secondary.setCustomSpacing(6, after: toolsTitle)
-        secondary.setCustomSpacing(18, after: toolsHint)
-        secondary.setCustomSpacing(18, after: saveButton)
-        secondary.translatesAutoresizingMaskIntoConstraints = false
+        session.addArrangedSubview(header())
+        session.addArrangedSubview(bodyScroll)
+        session.addArrangedSubview(playButton)
+        playButton.accessibilityIdentifier = "home.play"
+        minimumTapSize(playButton, 50)
+        scroll(bodyScroll, contains: content)
+        content.spacing = 9
+        buildFilesCard()
+        content.addArrangedSubview(filesCard)
+        modes.spacing = 8
+        modes.distribution = .fillEqually
+        for (index, choice) in choices.enumerated() {
+            let item = Theme.glassButton("", symbol: choice.symbol)
+            style(item)
+            item.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 6, bottom: 9, trailing: 6)
+            item.accessibilityIdentifier = "home.mode.\(index)"
+            item.addAction(UIAction { [weak self] _ in self?.onMode?(index) }, for: .touchUpInside)
+            modeButtons.append(item)
+            modeNames.append(choice.title)
+            modes.addArrangedSubview(item)
+        }
+        content.addArrangedSubview(modes)
+        format(modeDetail, size: 14)
+        format(mapLabel, size: 13, weight: .semibold, color: Theme.accent)
+        mapLabel.isHidden = true
+        content.addArrangedSubview(modeDetail)
+        content.addArrangedSubview(mapLabel)
         for label in [preloadLabel, controllerLabel] {
-            label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-            label.textColor = Theme.tertiaryText
-            label.numberOfLines = 0
+            format(label, size: 13, color: Theme.tertiaryText)
+            content.addArrangedSubview(label)
         }
         preloadLabel.isHidden = true
 
-        let mapLabel = UILabel()
-        mapLabel.text = "Bản đồ"
-        mapLabel.font = Theme.body(13, .semibold)
-        mapLabel.textColor = Theme.secondaryText
-        mapRow.addArrangedSubview(mapLabel)
-        for (index, title) in ["Los Santos"].enumerated() {
-            var config = UIButton.Configuration.gray()
-            config.title = title
-            config.cornerStyle = .capsule
-            config.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12)
-            config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in var a = a; a.font = Theme.body(13, .semibold); return a }
-            let chip = UIButton(configuration: config)
-            chip.addAction(UIAction { [weak self] _ in self?.onMap?(index) }, for: .touchUpInside)
-            mapChips.append(chip)
-            mapRow.addArrangedSubview(chip)
+        format(toolsTitle, size: 18, weight: .bold, color: Theme.text)
+        toolsTitle.accessibilityTraits = .header
+        format(connectionLabel, size: 12, weight: .semibold, color: Theme.accent)
+        connectionLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let bar = UIStackView(arrangedSubviews: [toolsTitle, connectionLabel])
+        bar.alignment = .center
+        bar.spacing = 8
+        tools.addArrangedSubview(bar)
+        tools.addArrangedSubview(toolScroll)
+        scroll(toolScroll, contains: shortcuts)
+        shortcuts.spacing = 5
+        for (index, action) in actions.enumerated() {
+            let button = action.0
+            style(button)
+            button.accessibilityIdentifier = "home.tool.\(index)"
+            button.contentHorizontalAlignment = .leading
+            button.configuration?.imagePadding = 12
+            shortcuts.addArrangedSubview(button)
         }
-        mapRow.addArrangedSubview(UIView())
-        mapRow.spacing = 8
-        mapRow.alignment = .center
-        mapRow.isHidden = true
-        let column = UIStackView(arrangedSubviews: [header, filesCard, modes, modeDetail, mapRow, playButton, preloadLabel, controllerLabel])
-        column.axis = .vertical
-        column.spacing = 12
-        column.setCustomSpacing(18, after: header)
-        column.setCustomSpacing(12, after: filesCard)
-        column.setCustomSpacing(6, after: modes)
-        column.setCustomSpacing(14, after: modeDetail)
-        column.setCustomSpacing(14, after: mapRow)
-        column.setCustomSpacing(10, after: playButton)
-        column.alignment = .fill
-
-        let scroll = UIScrollView()
-        scroll.showsVerticalScrollIndicator = false
-        scroll.alwaysBounceVertical = false
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        column.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(scroll)
-        scroll.addSubview(column)
-        log.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(log)
-        let toolsScroll = UIScrollView()
-        toolsScroll.showsVerticalScrollIndicator = false
-        toolsScroll.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(toolsScroll)
-        toolsScroll.addSubview(secondary)
-        let guide = safeAreaLayoutGuide
-        let width = column.widthAnchor.constraint(equalTo: guide.widthAnchor, multiplier: 0.56)
-        width.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            scroll.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
-            scroll.topAnchor.constraint(equalTo: guide.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
-            scroll.widthAnchor.constraint(equalTo: column.widthAnchor),
-            column.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
-            column.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
-            column.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 12),
-            column.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -12),
-            // Centred vertically when there's room, scrolling when there isn't.
-            column.heightAnchor.constraint(greaterThanOrEqualTo: scroll.frameLayoutGuide.heightAnchor, constant: -24),
-            width,
-            column.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
-            column.widthAnchor.constraint(greaterThanOrEqualToConstant: 320),
-            toolsScroll.leadingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: 30),
-            toolsScroll.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
-            toolsScroll.topAnchor.constraint(equalTo: guide.topAnchor, constant: 12),
-            toolsScroll.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -12),
-            secondary.leadingAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.leadingAnchor),
-            secondary.trailingAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.trailingAnchor),
-            secondary.widthAnchor.constraint(equalTo: toolsScroll.frameLayoutGuide.widthAnchor),
-            secondary.topAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.topAnchor),
-            secondary.bottomAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.bottomAnchor),
-            log.leadingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: 20),
-            log.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -16),
-            log.topAnchor.constraint(equalTo: guide.topAnchor, constant: 12),
-            log.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -16)
-        ])
-        column.distribution = .fill
-        // Spare height goes above and below the column's content rather than into it.
-        let topSpace = UIView(), bottomSpace = UIView()
-        column.insertArrangedSubview(topSpace, at: 0)
-        column.addArrangedSubview(bottomSpace)
-        topSpace.heightAnchor.constraint(equalTo: bottomSpace.heightAnchor).isActive = true
-        for view in column.arrangedSubviews where view !== topSpace && view !== bottomSpace {
-            view.setContentHuggingPriority(.required, for: .vertical)
-            view.setContentCompressionResistancePriority(.required, for: .vertical)
-        }
+        // --show-log gets a separate row; it never overlaps tools or steals taps.
+        tools.addArrangedSubview(log)
+        let logHeight = log.heightAnchor.constraint(equalToConstant: 112)
+        logHeight.priority = .defaultHigh
+        logHeight.isActive = true
+        installLayout()
+        refreshLanguage()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    private func header() -> UIView {
+        let title = UILabel()
+        title.text = "Mugoat"
+        title.font = Theme.display(30)
+        title.textColor = Theme.text
+        title.accessibilityTraits = .header
+        title.adjustsFontSizeToFitWidth = true
+        title.minimumScaleFactor = 0.7
+        let credit = UILabel()
+        credit.text = "iOSVN  ·  \(Theme.appVersion)"
+        credit.font = Theme.body(12, .medium)
+        credit.textColor = Theme.tertiaryText
+        credit.numberOfLines = 0
+        let wordmark = UIStackView(arrangedSubviews: [title, credit])
+        wordmark.axis = .vertical
+        let stripe = UIView()
+        stripe.backgroundColor = Theme.sunrise
+        stripe.layer.cornerRadius = 3
+        stripe.widthAnchor.constraint(equalToConstant: 6).isActive = true
+        stripe.heightAnchor.constraint(equalToConstant: 38).isActive = true
+        let row = UIStackView(arrangedSubviews: [stripe, wordmark, languageButton])
+        row.alignment = .center
+        row.spacing = 10
+        languageButton.accessibilityIdentifier = "home.language"
+        languageButton.setContentHuggingPriority(.required, for: .horizontal)
+        languageButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12)
+        minimumTapSize(languageButton)
+        return row
+    }
+
+    private func minimumTapSize(_ button: UIButton, _ height: CGFloat = 44) {
+        // A hidden arranged subview must still be able to collapse to zero.
+        let minimum = button.heightAnchor.constraint(greaterThanOrEqualToConstant: height)
+        minimum.priority = UILayoutPriority(999)
+        minimum.isActive = true
+        button.setContentCompressionResistancePriority(UILayoutPriority(999), for: .vertical)
+    }
+
+    private func format(_ label: UILabel, size: CGFloat, weight: UIFont.Weight = .regular,
+                        color: UIColor = Theme.secondaryText) {
+        label.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: Theme.body(size, weight))
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
+        label.textColor = color
+    }
+
+    private func style(_ button: UIButton) {
+        minimumTapSize(button)
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        var config = button.configuration ?? .plain()
+        config.cornerStyle = .fixed
+        config.background.cornerRadius = 12
+        config.background.backgroundColor = Theme.inset
+        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+        config.titleLineBreakMode = .byWordWrapping
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var result = attributes
+            result.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: Theme.body(15, .semibold))
+            return result
+        }
+        button.configuration = config
+        button.titleLabel?.adjustsFontForContentSizeCategory = true
+    }
+
+    private func scroll(_ scroll: UIScrollView, contains stack: UIStackView) {
+        scroll.showsHorizontalScrollIndicator = false
+        scroll.indicatorStyle = .white
+        scroll.contentInsetAdjustmentBehavior = .never
+        stack.axis = .vertical
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
+        ])
+    }
+
+    private func installLayout() {
+        let guide = safeAreaLayoutGuide
+        viewport.translatesAutoresizingMaskIntoConstraints = false
+        viewport.contentInsetAdjustmentBehavior = .never
+        addSubview(viewport)
+        panels.spacing = LauncherLayout.gap
+        panels.translatesAutoresizingMaskIntoConstraints = false
+        viewport.addSubview(panels)
+        let width = viewport.widthAnchor.constraint(equalTo: guide.widthAnchor, constant: -2 * LauncherLayout.inset)
+        let height = viewport.heightAnchor.constraint(equalTo: guide.heightAnchor, constant: -20)
+        width.priority = UILayoutPriority(999)
+        height.priority = UILayoutPriority(999)
+        NSLayoutConstraint.activate([
+            viewport.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
+            viewport.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+            width, height,
+            viewport.widthAnchor.constraint(lessThanOrEqualToConstant: LauncherLayout.maxWidth),
+            viewport.heightAnchor.constraint(lessThanOrEqualToConstant: 490),
+            panels.topAnchor.constraint(equalTo: viewport.contentLayoutGuide.topAnchor),
+            panels.bottomAnchor.constraint(equalTo: viewport.contentLayoutGuide.bottomAnchor),
+            panels.leadingAnchor.constraint(equalTo: viewport.contentLayoutGuide.leadingAnchor),
+            panels.trailingAnchor.constraint(equalTo: viewport.contentLayoutGuide.trailingAnchor),
+            panels.widthAnchor.constraint(equalTo: viewport.frameLayoutGuide.widthAnchor)
+        ])
+        splitConstraints = [
+            panels.heightAnchor.constraint(equalTo: viewport.frameLayoutGuide.heightAnchor),
+            session.widthAnchor.constraint(equalTo: panels.widthAnchor, multiplier: LauncherLayout.fraction)
+        ]
+        stackedConstraints = [
+            bodyScroll.heightAnchor.constraint(equalTo: content.heightAnchor),
+            toolScroll.heightAnchor.constraint(equalTo: shortcuts.heightAnchor)
+        ]
+        updateLayout()
+    }
+
+    private func updateLayout() {
+        let large = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        let safeWidth = bounds.width - safeAreaInsets.left - safeAreaInsets.right
+        let single = LauncherLayout.stacked(safeWidth: safeWidth, largeText: large)
+        let axis: NSLayoutConstraint.Axis = large || safeWidth < 380 ? .vertical : .horizontal
+        if modes.axis != axis { modes.axis = axis }
+        guard single != stacked else { return }
+        NSLayoutConstraint.deactivate(splitConstraints + stackedConstraints)
+        stacked = single
+        panels.axis = single ? .vertical : .horizontal
+        viewport.isScrollEnabled = single
+        bodyScroll.isScrollEnabled = !single
+        toolScroll.isScrollEnabled = !single
+        NSLayoutConstraint.activate(single ? stackedConstraints : splitConstraints)
+    }
+
+    override func layoutSubviews() {
+        updateLayout()
+        super.layoutSubviews()
+    }
+
     private func buildFilesCard() {
-        let panel = Theme.panel(cornerRadius: 16)
-        panel.isUserInteractionEnabled = false
-        pin(panel, to: filesCard)
+        filesCard.accessibilityIdentifier = "home.files"
+        filesCard.backgroundColor = Theme.inset
+        filesCard.layer.cornerRadius = 14
+        filesCard.layer.cornerCurve = .continuous
+        minimumTapSize(filesCard, 56)
+        format(filesTitle, size: 16, weight: .semibold, color: Theme.text)
+        format(filesDetail, size: 13)
         filesIcon.contentMode = .scaleAspectFit
-        filesIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
-        filesIcon.widthAnchor.constraint(equalToConstant: 30).isActive = true
-        filesTitle.font = Theme.body(16, .semibold)
-        filesTitle.textColor = Theme.text
-        filesDetail.font = Theme.body(13)
-        filesDetail.textColor = Theme.secondaryText
-        filesDetail.numberOfLines = 2
-        let texts = UIStackView(arrangedSubviews: [filesTitle, filesDetail])
-        texts.axis = .vertical
-        texts.spacing = 2
-        let chevron = UIImageView(image: UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .bold)))
-        chevron.tintColor = Theme.tertiaryText
-        chevron.setContentHuggingPriority(.required, for: .horizontal)
-        filesSpinner.color = Theme.text
-        let iconHolder = UIView()
+        filesIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
+        let status = UIView()
         for view in [filesIcon, filesSpinner] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
-            iconHolder.addSubview(view)
-            NSLayoutConstraint.activate([view.centerXAnchor.constraint(equalTo: iconHolder.centerXAnchor), view.centerYAnchor.constraint(equalTo: iconHolder.centerYAnchor)])
+            status.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.centerXAnchor.constraint(equalTo: status.centerXAnchor),
+                view.centerYAnchor.constraint(equalTo: status.centerYAnchor)
+            ])
         }
-        iconHolder.widthAnchor.constraint(equalToConstant: 30).isActive = true
-        let row = UIStackView(arrangedSubviews: [iconHolder, texts, chevron])
-        row.spacing = 12
-        row.alignment = .center
+        status.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        status.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        let texts = UIStackView(arrangedSubviews: [filesTitle, filesDetail])
+        texts.axis = .vertical
+        texts.spacing = 3
+        let next = UIImageView(image: UIImage(systemName: "chevron.right"))
+        next.tintColor = Theme.secondaryText
+        next.setContentHuggingPriority(.required, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [status, texts, next])
         row.isUserInteractionEnabled = false
+        row.accessibilityElementsHidden = true
+        row.alignment = .center
+        row.spacing = 10
         row.translatesAutoresizingMaskIntoConstraints = false
         filesCard.addSubview(row)
         NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: filesCard.leadingAnchor, constant: 14),
-            row.trailingAnchor.constraint(equalTo: filesCard.trailingAnchor, constant: -14),
-            row.topAnchor.constraint(equalTo: filesCard.topAnchor, constant: 12),
-            row.bottomAnchor.constraint(equalTo: filesCard.bottomAnchor, constant: -12)
+            row.leadingAnchor.constraint(equalTo: filesCard.leadingAnchor, constant: 12),
+            row.trailingAnchor.constraint(equalTo: filesCard.trailingAnchor, constant: -12),
+            row.topAnchor.constraint(equalTo: filesCard.topAnchor, constant: 10),
+            row.bottomAnchor.constraint(equalTo: filesCard.bottomAnchor, constant: -10)
         ])
-        filesCard.accessibilityTraits = .button
         filesCard.isAccessibilityElement = true
         filesCard.addAction(UIAction { [weak self] _ in self?.onFiles?() }, for: .touchUpInside)
-        filesCard.addAction(UIAction { [weak self] _ in self?.filesCard.alpha = 0.7 }, for: [.touchDown, .touchDragEnter])
-        filesCard.addAction(UIAction { [weak self] _ in self?.filesCard.alpha = 1 }, for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
     }
 
-    /// Shows where the game files are and whether they're ready.
+    func refreshLanguage() {
+        toolsTitle.text = L10n.text("Tiện ích")
+        languageButton.configuration?.title = L10n.language.uppercased()
+        languageButton.accessibilityLabel = L10n.text("Ngôn ngữ")
+        languageButton.accessibilityValue = L10n.language == "en" ? "English" : "Tiếng Việt"
+        playButton.configuration?.title = L10n.text("Vào game")
+        for (button, key) in actions { button.configuration?.title = L10n.text(key) }
+        for (index, button) in modeButtons.enumerated() {
+            button.configuration?.title = L10n.text(modeNames[index])
+        }
+        setOnline(online)
+    }
+
+    func setOnline(_ enabled: Bool) {
+        online = enabled
+        connectionLabel.text = L10n.text(enabled ? "Online" : "Offline")
+        connectionLabel.textColor = enabled ? Theme.accent : Theme.secondaryText
+        onlineButton.accessibilityValue = connectionLabel.text
+        cheatButton.isHidden = enabled
+    }
+
     func setFiles(_ state: FilesState, title: String, detail: String) {
-        filesTitle.text = L10n.text(title)
-        filesDetail.text = L10n.text(detail)
+        filesTitle.text = title
+        filesDetail.text = detail
         filesDetail.isHidden = detail.isEmpty
-        filesSpinner.isHidden = state != .busy
         filesIcon.isHidden = state == .busy
         if state == .busy { filesSpinner.startAnimating() } else { filesSpinner.stopAnimating() }
-        let (symbol, color): (String, UIColor) = switch state {
-        case .ready: ("checkmark.circle.fill", Theme.ok)
-        case .attention: ("folder.badge.plus", Theme.warning)
-        case .problem: ("exclamationmark.triangle.fill", Theme.problem)
-        case .busy: ("", Theme.text)
+        let (symbol, color, status): (String, UIColor, String) = switch state {
+        case .ready: ("checkmark.circle.fill", Theme.ok, "Sẵn sàng")
+        case .attention: ("folder.badge.plus", Theme.warning, "Cần kiểm tra")
+        case .problem: ("exclamationmark.triangle.fill", Theme.problem, "Cần xử lý")
+        case .busy: ("", Theme.text, "Đang kiểm tra tệp…")
         }
         filesIcon.image = symbol.isEmpty ? nil : UIImage(systemName: symbol)
         filesIcon.tintColor = color
-        filesCard.accessibilityLabel = "Game files: \(title). \(detail)"
-    }
-
-    /// Marks the chosen mode (nil: none yet) and shows its description.
-    /// Shows the map choice (Sandbox) instead of the mode description, with `index` selected.
-    func setMap(_ index: Int, visible: Bool, enabled: Bool) {
-        mapRow.isHidden = true
-        modeDetail.isHidden = false
-        for (i, chip) in mapChips.enumerated() {
-            let selected = i == index
-            chip.isEnabled = enabled
-            chip.configuration?.baseForegroundColor = selected ? Theme.accent : Theme.text
-            chip.configuration?.background.backgroundColor = selected ? Theme.accent.withAlphaComponent(0.18) : UIColor(white: 1, alpha: 0.1)
-            chip.configuration?.background.strokeColor = selected ? Theme.accent : .clear
-            chip.configuration?.background.strokeWidth = selected ? 1.5 : 0
-            chip.accessibilityTraits = selected ? [.button, .selected] : .button
-            chip.accessibilityLabel = "Sandbox map: " + GameSettings.sandboxMapTitles[i]
-        }
+        filesCard.accessibilityLabel = L10n.text("Dữ liệu game") + ": " + title
+        filesCard.accessibilityValue = [L10n.text(status), detail].filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     func setMode(_ index: Int?, detail: String, enabled: Bool) {
-        for (i, card) in modeCards.enumerated() { card.isSelected = i == index; card.isEnabled = enabled }
-        modeDetail.text = L10n.text(detail)
+        for (i, button) in modeButtons.enumerated() {
+            let chosen = i == index
+            button.isEnabled = enabled
+            button.isSelected = chosen
+            var config = button.configuration ?? .plain()
+            config.baseForegroundColor = chosen ? Theme.accent : Theme.text
+            config.background.backgroundColor = chosen ? Theme.accent.withAlphaComponent(0.13) : Theme.inset
+            config.background.strokeColor = chosen ? Theme.accent : .clear
+            config.background.strokeWidth = chosen ? 1.5 : 0
+            button.configuration = config
+            var traits: UIAccessibilityTraits = .button
+            if chosen { traits.insert(.selected) }
+            if !enabled { traits.insert(.notEnabled) }
+            button.accessibilityTraits = traits
+        }
+        modeDetail.text = detail
     }
 
-    private func pin(_ view: UIView, to parent: UIView) {
-        view.translatesAutoresizingMaskIntoConstraints = false
-        parent.addSubview(view)
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: parent.leadingAnchor), view.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
-            view.topAnchor.constraint(equalTo: parent.topAnchor), view.bottomAnchor.constraint(equalTo: parent.bottomAnchor)
-        ])
-    }
-}
-
-/// One of the Story mode / Sandbox cards.
-private final class ModeCard: UIControl {
-    private let panel = Theme.panel(cornerRadius: 14)
-    private let icon = UIImageView()
-    private let label = UILabel()
-
-    init(title: String, symbol: String) {
-        super.init(frame: .zero)
-        panel.isUserInteractionEnabled = false
-        panel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(panel)
-        icon.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
-        label.text = title
-        label.font = Theme.body(15, .semibold)
-        let row = UIStackView(arrangedSubviews: [icon, label])
-        row.spacing = 8
-        row.alignment = .center
-        row.isUserInteractionEnabled = false
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
-        NSLayoutConstraint.activate([
-            panel.leadingAnchor.constraint(equalTo: leadingAnchor), panel.trailingAnchor.constraint(equalTo: trailingAnchor),
-            panel.topAnchor.constraint(equalTo: topAnchor), panel.bottomAnchor.constraint(equalTo: bottomAnchor),
-            row.centerXAnchor.constraint(equalTo: centerXAnchor), row.centerYAnchor.constraint(equalTo: centerYAnchor),
-            row.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 10),
-            heightAnchor.constraint(equalToConstant: 44)
-        ])
-        isAccessibilityElement = true
-        accessibilityLabel = title
-        update()
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    override var isSelected: Bool { didSet { update() } }
-    override var isEnabled: Bool { didSet { update() } }
-    override var isHighlighted: Bool { didSet { alpha = isHighlighted ? 0.75 : 1 } }
-
-    private func update() {
-        let color = isSelected ? Theme.accent : Theme.text
-        icon.tintColor = color
-        label.textColor = isEnabled ? color : Theme.tertiaryText
-        panel.layer.borderColor = (isSelected ? Theme.accent : Theme.panelStroke).cgColor
-        panel.layer.borderWidth = isSelected ? 2 : 1
-        accessibilityTraits = isSelected ? [.button, .selected] : .button
+    // The shipped app has one map. Show its name, not a fake selector for unavailable maps.
+    func setMap(_ index: Int, visible: Bool) {
+        let names = GameSettings.sandboxMapTitles
+        mapLabel.isHidden = !visible || !names.indices.contains(index)
+        if !mapLabel.isHidden { mapLabel.text = L10n.text("Bản đồ") + "  ·  " + names[index] }
     }
 }

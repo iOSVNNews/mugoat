@@ -74,6 +74,10 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private var engineStarted = false
     /// The engine stopped with an error: it can only start again in a new app process.
     private var engineFailed = false
+    private var handoff = LauncherTransition()
+    private var sourceCheck = LauncherSourceCheck()
+    private enum InputLabel: Equatable { case touch, keyboard, controller(String) }
+    private var displayedInput: InputLabel?
     private var bootedPreset = GameSettings.shared.graphicsPreset
     /// Render height multiplier while the phone is hot (1 = the chosen resolution).
     private var thermalScale = 1.0
@@ -156,17 +160,12 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         home.settingsButton.addAction(UIAction { [weak self] _ in self?.showSettings() }, for: .touchUpInside)
         home.layoutButton.addAction(UIAction { [weak self] _ in self?.showLayoutEditor() }, for: .touchUpInside)
         home.saveButton.addAction(UIAction { [weak self] _ in self?.showSaves() }, for: .touchUpInside)
-        home.languageButton.configuration?.title = L10n.language.uppercased()
+        home.setOnline(OnlineSettings.enabled)
         home.languageButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             LocalizedUI.chooseLanguage(from: self) { [weak self] in self?.refreshLanguage() }
         }, for: .touchUpInside)
         home.onFiles = { [weak self] in self?.showGameFiles() }
-        home.onMap = { [weak self] index in
-            guard let self, !self.engineStarted else { return }
-            GameSettings.shared.sandboxMap = index
-            self.refreshModeChoice()
-        }
         home.onMode = { [weak self] index in
             guard let self, !self.engineStarted else { return }
             GameSettings.shared.gameMode = GameMode.allCases[index]
@@ -329,6 +328,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     func engineLines(_ batch: [String]) {
         // Only the last 500 lines can show; older ones in a big batch only need their checks.
         for line in batch { handleLine(line, written: true, show: false) }
+        guard !output.isHidden else { return }
         lines.append(contentsOf: batch.suffix(500))
         if lines.count > 500 { lines.removeFirst(lines.count - 500) }
         refreshLogView()
@@ -342,14 +342,14 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     }
 
     private func handleLine(_ line: String, written: Bool, show: Bool) {
-        if line.hasPrefix("ASSET_WARM_PROGRESS ") {
+        if !engineFailed, line.hasPrefix("ASSET_WARM_PROGRESS ") {
             let parts = line.split(separator: " ")
             if parts.count >= 3 {
                 let size = Double(parts[2]).map { String(format: "%.1f GB", $0 * 1048576 / 1_000_000_000) } ?? ""
                 launchButton.setTitle("Preparing assets… \(parts[1])% · \(size)", for: .disabled); launchButton.setNeedsUpdateConfiguration()
             }
         }
-        if line == "ASSET_WARM_COMPLETE" { launchButton.setTitle(L10n.text("Đang tải…"), for: .disabled); launchButton.setNeedsUpdateConfiguration() }
+        if !engineFailed, line == "ASSET_WARM_COMPLETE" { launchButton.setTitle(L10n.text("Đang tải…"), for: .disabled); launchButton.setNeedsUpdateConfiguration() }
         if line == "WORLD_READY", ProcessInfo.processInfo.arguments.contains("--capture-world") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 35) { PGCaptureNativeFrame("optimized-world") }
         }
@@ -365,26 +365,38 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             movementProofStarted = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self.verifyMovement() }
         }
-        if line == "WORLD_READY" {
+        if !engineFailed, line == "WORLD_READY" {
             PGSetTargetingMode(Int32(GameSettings.shared.targetingMode))
             if worldReadyAt == nil { worldReadyAt = CACurrentMediaTime() }
             GameSettings.shared.markBootStable()
         }
-        if line == "WORLD_READY", healthTimer == nil {
+        if !engineFailed, line == "WORLD_READY", healthTimer == nil {
             // Every 10 s: physical RAM, process usage, OS headroom and game-file reads.
             healthTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.logHealth() }
         }
-        if line == "WORLD_READY" || line.contains("\"label\":\"First frame\"") || line.contains("\"world\":true") {
-            diagnosticsOverlay?.isHidden = true
-            UIView.animate(withDuration: 0.35) {
+        let ready = line == "WORLD_READY" || line.contains("\"label\":\"First frame\"") || line.contains("\"world\":true")
+        let failed = line.hasPrefix("Native boot stopped:") || line == "iOS could not reserve the engine memory." || line.hasPrefix("Native trap")
+        if ready, !failed, handoff.beginFade() {
+            home.isUserInteractionEnabled = false
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.28,
+                           delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
                 self.home.alpha = 0
-            } completion: { _ in
+            } completion: { [weak self] _ in
+                // Failure may arrive while this transition is still in progress.
+                guard let self, self.handoff.completeFade() else { return }
                 self.home.isHidden = true
             }
             touchControlsAvailable = true
             fpsLabel.isHidden = false
         }
-        if line.hasPrefix("Native boot stopped:") || line == "iOS could not reserve the engine memory." || line.hasPrefix("Native trap") {
+        if failed, handoff.fail() {
+            home.layer.removeAllAnimations()
+            home.isUserInteractionEnabled = true
+            touchControlsAvailable = false
+            touchControls.isHidden = true
+            fpsLabel.isHidden = true
+            healthTimer?.invalidate()
+            healthTimer = nil
             audioEngine.stop()
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             metalView.isPaused = true
@@ -404,14 +416,14 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                 try? data.write(to: logFile.deletingLastPathComponent().appendingPathComponent("native-metrics.json"), options: .atomic)
             }
         }
-        guard show else { return }
+        guard show, !output.isHidden else { return }
         lines.append(line)
         if lines.count > 500 { lines.removeFirst(lines.count - 500) }
         refreshLogView()
     }
 
     private func refreshLogView() {
-        guard diagnosticsOverlay?.isHidden != true else { return }
+        guard !output.isHidden, diagnosticsOverlay?.isHidden != true else { return }
         output.text = lines.joined(separator: "\n")
         if !output.text.isEmpty { output.scrollRangeToVisible(NSRange(location: output.text.utf16.count - 1, length: 1)) }
     }
@@ -420,7 +432,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private func refreshModeChoice() {
         let choice = GameSettings.shared.gameModeChoice
         home.setMode(choice.flatMap { GameMode.allCases.firstIndex(of: $0) }, detail: choice?.detail ?? L10n.text("Choose Story mode or Sandbox to play."), enabled: !engineStarted)
-        home.setMap(GameSettings.shared.sandboxMap, visible: choice == .sandbox, enabled: !engineStarted)
+        home.setMap(GameSettings.shared.sandboxMap, visible: choice == .sandbox)
         updatePlayEnabled()
     }
 
@@ -433,7 +445,15 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             showWhenFree(title: L10n.text("Dữ liệu game"), message: L10n.text("Đang kiểm tra dữ liệu game. Vui lòng đợi kiểm tra xong rồi bấm Vào game."))
             return
         }
-        if !GameFolder.isChosen && !Self.isServerAddress(GameSettings.shared.assetServer) { showGameFiles(); return }
+        guard let path = EnginePaths.manifest, manifestAvailable == true else {
+            appendLog("Asset manifest is missing from the app bundle.")
+            showWhenFree(title: L10n.text("Không thể vào game"), message: L10n.text("Ứng dụng thiếu danh sách dữ liệu game. Vui lòng cài lại bản IPA đầy đủ."))
+            return
+        }
+        if GameFolder.needsReview || (!GameFolder.isChosen && !Self.isServerAddress(GameSettings.shared.assetServer)) {
+            showGameFiles()
+            return
+        }
         if OnlineSettings.enabled && OnlineSettings.server.isEmpty { showOnline(); return }
         if GameSettings.shared.gameModeChoice == nil && !ProcessInfo.processInfo.arguments.contains("--boot-engine") {
             let alert = UIAlertController(title: L10n.text("Chọn chế độ chơi"), message: L10n.text("Choose Story mode or Sandbox to play."), preferredStyle: .alert)
@@ -446,11 +466,6 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             }
             alert.addAction(UIAlertAction(title: L10n.text("Hủy"), style: .cancel))
             present(alert, animated: true)
-            return
-        }
-        guard let path = EnginePaths.manifest else {
-            appendLog("Asset manifest is missing from the app bundle.")
-            showWhenFree(title: L10n.text("Không thể vào game"), message: L10n.text("Ứng dụng thiếu danh sách dữ liệu game. Vui lòng cài lại bản IPA đầy đủ."))
             return
         }
         let localData: URL?
@@ -940,12 +955,17 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     /// Back in the app (for example after moving the game folder in Files): look again. Checking every
     /// file takes about a second, so it runs off the main thread.
     @objc private func lookForGameFiles() {
-        guard !engineStarted, !GameFolder.isChosen || GameFolder.inAppFolder, !lookingForGameFiles, !GameInstallManager.shared.isRunning else { return }
+        let scan = (!GameFolder.isChosen || GameFolder.inAppFolder) && !GameInstallManager.shared.isRunning
+        guard !engineStarted, !lookingForGameFiles, scan || manifestAvailable == nil else { return }
         lookingForGameFiles = true
-        if !GameFolder.isChosen { home.setFiles(.busy, title: L10n.text("Looking for your game files…"), detail: "") }
+        updateServerStatus()
         DispatchQueue.global(qos: .userInitiated).async {
-            GameFolder.findInAppFolder()
+            // Decode even for a saved external folder, but never open a new location here.
+            // Keep JSON parsing and file stat calls off the launcher's main thread.
+            let valid = !GameFiles.manifest.isEmpty
+            if valid && scan { GameFolder.findInAppFolder() }
             DispatchQueue.main.async {
+                self.manifestAvailable = valid
                 self.lookingForGameFiles = false
                 self.updateServerStatus()
                 if self.launchAfterFileScan {
@@ -955,6 +975,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             }
         }
     }
+    private var manifestAvailable: Bool?
     private var lookingForGameFiles = false
     private var launchAfterFileScan = false
     @objc private func installChanged() {
@@ -970,7 +991,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         }
     }
     /// Shows where the game files come from, and whether Play can start.
-    private func updateServerStatus(_ status: String? = nil) {
+    private func updateServerStatus() {
         // A download running in the background shows on the card (tap it for the full progress).
         if case let .running(update) = GameInstallManager.shared.state {
             home.setFiles(.busy, title: update.title, detail: update.detail.split(separator: "\n").first.map(String.init) ?? L10n.text("Tap to see the progress."))
@@ -980,22 +1001,32 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         // A server address that isn't a web address would boot the game with no files at all.
         let raw = GameSettings.shared.assetServer
         let server = Self.isServerAddress(raw) ? raw : ""
-        if GameFolder.isChosen {
-            let place = GameFolder.inAppFolder ? "In the Mugoat folder" : L10n.text("On this iPhone")
+        if lookingForGameFiles || manifestAvailable == nil {
+            home.setFiles(.busy, title: L10n.text("Looking for your game files…"), detail: "")
+        } else if manifestAvailable == false {
+            home.setFiles(.problem, title: L10n.text("Không thể vào game"),
+                          detail: L10n.text("Ứng dụng thiếu danh sách dữ liệu game. Vui lòng cài lại bản IPA đầy đủ."))
+        } else if GameFolder.needsReview {
+            home.setFiles(.problem, title: L10n.text("Cần kiểm tra"), detail: L10n.text("Chọn lại thư mục trong Tệp rồi kiểm tra lại."))
+        } else if GameFolder.isChosen {
+            let place = L10n.text(GameFolder.inAppFolder ? "In the Mugoat folder" : "On this iPhone")
             let problems = GameFolder.acceptedProblemCount
-            home.setFiles(problems > 0 ? .attention : .ready, title: "\"\(GameFolder.name)\"",
-                          detail: problems > 0 ? "\(place) · \(problems) problem \(problems == 1 ? "file" : "files"), playing anyway" : "\(place) · every file checked")
+            let detail = problems > 0 ? String(format: L10n.text("Đã chấp nhận %d tệp lỗi"), problems) : place
+            home.setFiles(problems > 0 ? .attention : .ready, title: GameFolder.name, detail: detail)
         } else if server.isEmpty, let report = GameFolder.appFolderReport {
-            home.setFiles(.problem, title: report.explanation.title, detail: L10n.text("Found your game folder, but it can't be used yet. Tap to see why and how to fix it."))
+            home.setFiles(.problem, title: L10n.text(report.explanation.title), detail: L10n.text("Found your game folder, but it can't be used yet. Tap to see why and how to fix it."))
         } else if server.isEmpty, !raw.isEmpty {
             home.setFiles(.problem, title: L10n.text("Server address isn't a web address"), detail: L10n.text("Tap to change it."))
         } else if server.isEmpty {
             home.setFiles(.attention, title: L10n.text("Add your game files"), detail: GameFolder.archivesFound.isEmpty ? L10n.text("Tap to find them on this iPhone, or get them from a link or an archive.") : L10n.text("Found a game archive. Tap to unpack it."))
-        } else if status == "checking…" {
-            home.setFiles(.busy, title: L10n.text("Streaming from your server"), detail: server)
         } else {
-            let ok = status == nil || status == "connected ✓"
-            home.setFiles(ok ? .ready : .problem, title: L10n.text("Streaming from your server"), detail: server + (status.map { " · " + $0 } ?? ""))
+            let title = L10n.text("Streaming from your server")
+            switch sourceCheck.status(for: raw) {
+            case .unknown: home.setFiles(.attention, title: title, detail: L10n.text("Chưa kiểm tra kết nối"))
+            case .checking: home.setFiles(.busy, title: title, detail: L10n.text("Đang kiểm tra kết nối…"))
+            case .ready: home.setFiles(.ready, title: title, detail: L10n.text("Đã kết nối"))
+            case .unavailable: home.setFiles(.problem, title: title, detail: L10n.text("Không thể kết nối. Kiểm tra địa chỉ máy chủ."))
+            }
         }
         updatePlayEnabled()
     }
@@ -1036,20 +1067,24 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     }
     /// Checks that the server answers with the game's file list.
     private func testAssetServer() {
-        var server = GameSettings.shared.assetServer
+        let selected = GameSettings.shared.assetServer
+        let requestID = sourceCheck.start(selected)
+        var server = selected
         while server.hasSuffix("/") { server.removeLast() }
-        guard let url = URL(string: server + "/data/manifest.json"), url.scheme?.hasPrefix("http") == true else {
-            updateServerStatus("not a valid address"); return
+        guard Self.isServerAddress(server), let url = URL(string: server + "/data/manifest.json") else {
+            sourceCheck.finish(requestID, success: false)
+            updateServerStatus()
+            return
         }
-        updateServerStatus("checking…")
+        updateServerStatus()
         var request = URLRequest(url: url, timeoutInterval: 10)
         request.httpMethod = "HEAD"
         URLSession.shared.dataTask(with: request) { [weak self] _, response, error in
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let available = error == nil && (response as? HTTPURLResponse)?.statusCode == 200
             DispatchQueue.main.async {
-                if code == 200 { self?.updateServerStatus("connected ✓") }
-                else if let error { self?.updateServerStatus("can't connect (\(error.localizedDescription))") }
-                else { self?.updateServerStatus("answered \(code); is the address the folder with data/ and b/?") }
+                guard let self, GameSettings.shared.assetServer == selected,
+                      self.sourceCheck.finish(requestID, success: available) else { return }
+                self.updateServerStatus()
             }
         }.resume()
     }
@@ -1116,6 +1151,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         touchControls.reset()
         let controller = SettingsViewController(engineRunning: engineStarted, runningMode: bootedMode)
         controller.gameModeChanged = { [weak self] in self?.refreshModeChoice() }
+        controller.languageChanged = { [weak self] in self?.refreshLanguage() }
         controller.resolutionChanged = { [weak self] in self?.applyLiveResolution() }
         controller.controlsChanged = { [weak self] in self?.touchControls.updateVisibility() }
         controller.editLayout = { [weak self] in self?.showLayoutEditor() }
@@ -1156,8 +1192,9 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     }
 
     private func refreshLanguage() {
-        home.languageButton.configuration?.title = L10n.language.uppercased()
-        LocalizedUI.apply(to: home)
+        home.refreshLanguage()
+        displayedInput = nil
+        if engineFailed { launchButton.setTitle(L10n.text("Tắt hẳn app rồi mở lại"), for: .disabled) }
         refreshModeChoice()
         updateServerStatus()
         launchButton.setNeedsUpdateConfiguration()
@@ -1321,6 +1358,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         guard presentedViewController == nil else { return }
         touchControls.reset()
         let controller = OnlineSettingsViewController(running: engineStarted)
+        controller.changed = { [weak self] in self?.home.setOnline(OnlineSettings.enabled) }
         let navigation = UINavigationController(rootViewController: controller)
         Theme.styleNavigation(navigation); present(navigation, animated: true)
     }
@@ -1367,12 +1405,25 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         // features (assisted aim, analog steering and throttle) apply.
         var state = PGPadState()
         var hasController = false
-        if let controller = GCController.controllers().first(where: { $0.extendedGamepad != nil }), let pad = controller.extendedGamepad {
+        let controller = GCController.controllers().first { $0.extendedGamepad != nil }
+        if let pad = controller?.extendedGamepad {
             state = PGPadState(gamepad: pad)
             hasController = true
-            if diagnosticsOverlay?.isHidden != true { controllerLabel.text = "Controller: \(controller.vendorName ?? "Gamepad")" }
-        } else if diagnosticsOverlay?.isHidden != true {
-            controllerLabel.text = L10n.text("Touch controls ready")
+        }
+        // A 120 Hz controller poll isn't a 120 Hz reason to relayout the launcher.
+        if !home.isHidden {
+            let current: InputLabel
+            if let controller { current = .controller(controller.vendorName ?? "Gamepad") }
+            else if !hardwareKeys.isEmpty { current = .keyboard }
+            else { current = .touch }
+            if current != displayedInput {
+                displayedInput = current
+                switch current {
+                case .touch: controllerLabel.text = L10n.text("Điều khiển: cảm ứng")
+                case .keyboard: controllerLabel.text = L10n.text("Bàn phím")
+                case .controller(let name): controllerLabel.text = L10n.text("Controller") + ": " + name
+                }
+            }
         }
         // With a controller connected the touch controls step aside (Settings › Touch controls).
         // Keyboard and mouse: every frame while the game runs (keys go straight to the game as they change).
@@ -1457,9 +1508,6 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             for (key, bit) in map where hardwareKeys.contains(key) { keyButtons.insert(bit) }
             keys.padButtons = keyButtons
             state.merge(keys)
-            if diagnosticsOverlay?.isHidden != true && !hardwareKeys.isEmpty && !hasController {
-                controllerLabel.text = "Keyboard (Gamepad)"
-            }
         }
         // Optional gyro: phone rotation adds to the right stick.
         let settings = GameSettings.shared

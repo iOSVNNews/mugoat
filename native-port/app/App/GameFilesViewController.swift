@@ -34,7 +34,7 @@ final class GameFilesViewController: UIViewController, UIDocumentPickerDelegate,
         super.viewDidLoad()
         title = L10n.text("Dữ liệu game")
         view.backgroundColor = Theme.night
-        let backdrop = Theme.backdrop(image: "SettingsBackground", darken: 0.8)
+        let backdrop = Theme.dimmedBackdrop(image: "SettingsBackground")
         backdrop.frame = view.bounds
         backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(backdrop)
@@ -70,7 +70,7 @@ final class GameFilesViewController: UIViewController, UIDocumentPickerDelegate,
         stack.addArrangedSubview(progressSection())
         NotificationCenter.default.addObserver(self, selector: #selector(installChanged), name: .gameInstallChanged, object: nil)
         // An install may already be running (started before this screen was closed).
-        if install.isRunning { installChanged() } else { refresh(recheck: true) }
+        if install.isRunning { installChanged() } else { refresh() }
         // Automation: --install-link <url> starts a link install; --install-cancel-after <s> cancels it.
         let arguments = ProcessInfo.processInfo.arguments
         if let i = arguments.firstIndex(of: "--install-link"), i + 1 < arguments.count {
@@ -110,7 +110,7 @@ final class GameFilesViewController: UIViewController, UIDocumentPickerDelegate,
         row.alignment = .top
         detailsButton.addAction(UIAction { [weak self] _ in self?.showDetails() }, for: .touchUpInside)
         let check = Theme.glassButton(L10n.text("Check every file again"), symbol: "checkmark.shield")
-        check.addAction(UIAction { [weak self] _ in self?.refresh(recheck: true) }, for: .touchUpInside)
+        check.addAction(UIAction { [weak self] _ in self?.refresh() }, for: .touchUpInside)
         anywayButton.addAction(UIAction { [weak self] _ in self?.confirmPlayAnyway() }, for: .touchUpInside)
         anywayButton.isHidden = true
         let buttons = UIStackView(arrangedSubviews: [check, detailsButton, anywayButton, UIView()])
@@ -192,39 +192,45 @@ final class GameFilesViewController: UIViewController, UIDocumentPickerDelegate,
     // MARK: State
 
     /// Shows the files in use (checking every one when asked) and any archives seen.
-    private func refresh(recheck: Bool) {
+    private func refresh() {
         setStatus(nil, title: "Checking your game files…", detail: "")
         DispatchQueue.global(qos: .userInitiated).async {
             let found = GameFolder.isChosen || GameFolder.findInAppFolder()
-            let report = found && recheck ? GameFolder.checkChosen() : nil
+            let report = found ? GameFolder.checkChosen() : nil
             DispatchQueue.main.async { self.show(report: report, found: found) }
         }
     }
 
     private func show(report: GameFiles.Report?, found: Bool) {
-        lastReport = report ?? GameFolder.appFolderReport
+        lastReport = found ? report : GameFolder.appFolderReport
         let server = GameSettings.shared.assetServer
         if let report, found {
-            if report.isComplete {
-                setStatus(true, title: "Ready to play", detail: "\"\(GameFolder.name)\" \(GameFolder.inAppFolder ? "in the Mugoat folder" : "on this iPhone"): all \(report.fileCount) game files checked (\(GameFiles.Report.size(report.totalBytes))).")
+            if GameFolder.needsReview || report.fileCount == 0 {
+                setStatus(false, title: report.explanation.title, detail: report.explanation.message)
+            } else if report.isComplete {
+                let summary = String(format: L10n.text("Đã kiểm tra đầy đủ %d tệp (%@)."),
+                                     report.fileCount, GameFiles.Report.size(report.totalBytes))
+                setStatus(true, title: L10n.text("Ready to play"), detail: summary)
+                statusDetail.text = GameFolder.name + "\n" + summary
             } else {
                 // In use with problems: the player chose Play anyway for this folder.
                 setStatus(true, title: "Ready, with \(report.problems.count) problem \(report.problems.count == 1 ? "file" : "files")", detail: "You chose to play anyway. " + report.explanation.message)
             }
         } else if found {
-            setStatus(true, title: "Ready to play", detail: "\"\(GameFolder.name)\" on this iPhone.")
+            setStatus(false, title: L10n.text("Không thể mở thư mục đã chọn"),
+                      detail: L10n.text("Chọn lại thư mục trong Tệp rồi kiểm tra lại."))
         } else if let problem = GameFolder.appFolderReport {
             let explanation = problem.explanation
             setStatus(false, title: explanation.title, detail: "Found a game folder in Mugoat, but it can't be used yet. " + explanation.message)
         } else if !server.isEmpty {
-            setStatus(true, title: L10n.text("Streaming from your server"), detail: server)
+            setStatus(nil, title: L10n.text("Streaming from your server"), detail: server)
         } else if lookedAgain {
             setStatus(false, title: "Nothing in this app's folder", detail: "The app looked through every folder in On My iPhone › Mugoat and found no game. If your game is somewhere else (another folder, or another app's folder), tap Choose a folder… below and pick it, or pick On My iPhone itself to search everything. iOS only lets an app into other folders once you pick them.")
         } else {
             setStatus(nil, title: "No game files yet", detail: "Use one of the ways below. Whichever you choose, the app checks every file before you play.")
         }
         lookedAgain = false
-        detailsButton.isHidden = lastReport?.isComplete ?? true
+        detailsButton.isHidden = lastReport?.problems.isEmpty ?? true
         anywayButton.isHidden = found || !(lastReport.map(GameFolder.playAnywayAllowed) ?? false)
         showArchives()
         onChange?()
@@ -297,7 +303,7 @@ final class GameFilesViewController: UIViewController, UIDocumentPickerDelegate,
     private func lookInAppFolder() {
         lookedAgain = true
         if !GameFolder.inAppFolder { GameFolder.clear() }
-        refresh(recheck: true)
+        refresh()
     }
 
     private func pickFolder() {
@@ -334,7 +340,7 @@ final class GameFilesViewController: UIViewController, UIDocumentPickerDelegate,
                     self.lastReport = report
                     let explanation = report.explanation
                     self.setStatus(false, title: explanation.title, detail: "Found the game in \"\(report.data.deletingLastPathComponent().lastPathComponent)\", but it can't be used yet. " + explanation.message)
-                    self.detailsButton.isHidden = false
+                    self.detailsButton.isHidden = report.problems.isEmpty
                     self.anywayButton.isHidden = !GameFolder.playAnywayAllowed(report)
                 case let .archivesOnly(archives):
                     self.setStatus(nil, title: L10n.text("Found a game archive"), detail: "\(archives[0].lastPathComponent) isn't unpacked yet. Tap Unpack below and the app does it for you.")
@@ -464,7 +470,7 @@ final class GameFilesViewController: UIViewController, UIDocumentPickerDelegate,
                 progressDetail.text = ""
                 progressBar.progress = 1
                 cancelButton.isHidden = true
-                refresh(recheck: true)
+                refresh()
             case let .failure(message):
                 progressPanel.isHidden = false
                 progressTitle.text = "Couldn't finish"

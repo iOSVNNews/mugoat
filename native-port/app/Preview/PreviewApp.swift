@@ -41,31 +41,55 @@ final class PreviewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "--language"), i + 1 < ProcessInfo.processInfo.arguments.count { L10n.language = ProcessInfo.processInfo.arguments[i + 1] }
-        let log = UITextView(); log.isHidden = true
+        let args = ProcessInfo.processInfo.arguments
+        let log = UITextView()
+        log.isHidden = !args.contains("--preview-log")
+        log.isEditable = false
+        log.backgroundColor = Theme.night
+        log.textColor = Theme.secondaryText
         let home = HomeView(modes: [("Cốt truyện", "book.closed.fill"), ("Tự do", "map.fill")], log: log)
-        home.frame = view.bounds; home.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        home.setFiles(.ready, title: L10n.text("Dữ liệu đã sẵn sàng"), detail: L10n.text("GTA V · Đã kiểm tra các tệp cần thiết"))
-        home.setMode(1, detail: L10n.text("Khám phá Los Santos theo cách của bạn."), enabled: true)
-        home.setMap(0, visible: true, enabled: true)
-        home.controllerLabel.text = "Điều khiển: cảm ứng"
-        home.languageButton.configuration?.title = L10n.language.uppercased()
+        home.frame = view.bounds
+        home.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        var choice = 1
+        let refresh: () -> Void = { [weak home, weak log] in
+            guard let home else { return }
+            home.refreshLanguage()
+            home.setOnline(args.contains("--preview-connected"))
+            if args.contains("--preview-busy") {
+                home.setFiles(.busy, title: L10n.text("Đang kiểm tra tệp…"), detail: "")
+            } else if args.contains("--preview-error") {
+                home.setFiles(.problem, title: L10n.text("Không thể mở thư mục đã chọn"),
+                              detail: L10n.text("Chọn lại thư mục trong Tệp rồi kiểm tra lại."))
+            } else if args.contains("--preview-missing") {
+                home.setFiles(.attention, title: L10n.text("Add your game files"),
+                              detail: L10n.text("Tap to find them on this iPhone, or get them from a link or an archive."))
+            } else {
+                home.setFiles(.ready, title: L10n.text("Dữ liệu đã sẵn sàng"), detail: L10n.text("In the Mugoat folder"))
+            }
+            let detail = choice == 0 ? "Tiếp tục bản lưu gần nhất hoặc bắt đầu cốt truyện mới." : "Khám phá bản đồ theo cách của bạn."
+            home.setMode(choice, detail: L10n.text(detail), enabled: true)
+            home.setMap(0, visible: choice == 1)
+            home.controllerLabel.text = L10n.text("Điều khiển: cảm ứng")
+            log?.text = L10n.text("Bản kiểm tra giao diện; không chạy engine game.")
+        }
+        refresh()
         home.languageButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            LocalizedUI.chooseLanguage(from: self) {
-                LocalizedUI.apply(to: home)
-                home.languageButton.configuration?.title = L10n.language.uppercased()
-            }
+            LocalizedUI.chooseLanguage(from: self) { refresh() }
         }, for: .touchUpInside)
-        home.onFiles = { [weak self] in self?.message("Dữ liệu game") }
-        home.onMode = { index in home.setMode(index, detail: "Chọn chế độ trước khi vào game.", enabled: true); home.setMap(0, visible: index == 1, enabled: true) }
-        for button in [home.settingsButton, home.layoutButton, home.saveButton, home.cheatButton, home.playButton] {
-            button.addAction(UIAction { [weak self] _ in self?.message(button.currentTitle ?? "Mugoat") }, for: .touchUpInside)
+        home.onFiles = { [weak self] in self?.message(L10n.text("Dữ liệu game")) }
+        home.onMode = { choice = $0; refresh() }
+        for button in [home.settingsButton, home.layoutButton, home.saveButton, home.cheatButton,
+                       home.onlineButton, home.modButton, home.playButton] {
+            button.addAction(UIAction { [weak self, weak button] _ in
+                self?.message(button?.currentTitle ?? "Mugoat")
+            }, for: .touchUpInside)
         }
         view.addSubview(home)
     }
     private func message(_ title: String) {
-        let alert = UIAlertController(title: title, message: "Bản kiểm tra giao diện; không chạy engine game.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Đóng", style: .cancel))
+        let alert = UIAlertController(title: title, message: L10n.text("Bản kiểm tra giao diện; không chạy engine game."), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L10n.text("Đóng"), style: .cancel))
         present(alert, animated: true)
     }
 }
