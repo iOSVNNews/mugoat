@@ -14,6 +14,21 @@ ATTEMPTS = {}
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
     def do_GET(self):
+        if self.path in {'/gone', '/busy'}:
+            key = (self.path, 0)
+            ATTEMPTS[key] = ATTEMPTS.get(key, 0) + 1
+            self.send_response(403 if self.path == '/gone' else 503)
+            if self.path == '/busy': self.send_header('Retry-After', '60')
+            self.end_headers()
+            return
+        if self.path in {'/full', '/invalid-json'}:
+            body = DATA if self.path == '/full' else b'not JSON'
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            try: self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError): pass
+            return
         first,last = map(int,self.headers['Range'].removeprefix('bytes=').split('-'))
         last=min(last,len(DATA)-1)
         if self.path=='/wrong': first += 1
@@ -46,5 +61,36 @@ class Tests(unittest.TestCase):
                 with self.assertRaises((OSError,ValueError)):downloader.download(self.url+path,target,digest)
                 self.assertEqual(target.read_bytes(),b'original')
                 self.assertFalse(target.with_name('data.part').exists())
+
+    def test_expected_size_and_max_bytes_apply_to_full_and_ranged_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for name in ('/full', '/range'):
+                with self.subTest(name=name):
+                    target=Path(temp)/'data'; target.write_bytes(b'original')
+                    with self.assertRaisesRegex(OSError, 'size'):
+                        downloader.download(self.url+name, target, expected_size=len(DATA)-1)
+                    with self.assertRaisesRegex(OSError, 'size'):
+                        downloader.download(self.url+name, target, max_bytes=len(DATA)-1)
+                    self.assertEqual(target.read_bytes(), b'original')
+                    downloader.download(self.url+name, target, hashlib.sha256(DATA).hexdigest(), expected_size=len(DATA))
+                    self.assertEqual(target.read_bytes(), DATA)
+
+    def test_permanent_and_busy_responses_do_not_hammer_the_server(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for name, code in [('/gone',403),('/busy',503)]:
+                with self.subTest(name=name):
+                    with self.assertRaisesRegex(OSError, str(code)):
+                        downloader.download(self.url+name, Path(temp)/'data', max_bytes=100)
+                    self.assertEqual(ATTEMPTS[(name,0)], 1)
+
+    def test_invalid_manifest_does_not_replace_a_previous_copy(self):
+        import json
+        with tempfile.TemporaryDirectory() as temp:
+            target=Path(temp)/'manifest.json'; target.write_bytes(b'{}')
+            with self.assertRaises(json.JSONDecodeError):
+                downloader.download(self.url+'/invalid-json', target, max_bytes=50,
+                                    validate=lambda candidate: json.loads(candidate.read_text()))
+            self.assertEqual(target.read_bytes(), b'{}')
+            self.assertFalse(target.with_name('manifest.json.part').exists())
 
 if __name__=='__main__':unittest.main()

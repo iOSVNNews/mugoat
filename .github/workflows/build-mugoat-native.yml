@@ -89,15 +89,26 @@ jobs:
           "$RUNNER_TEMP/mugoat-camera-axis-tests"
           clang -std=c11 -I native-port/app/Source native-port/app/Tests/touch_camera.c -o "$RUNNER_TEMP/mugoat-touch-camera-tests"
           "$RUNNER_TEMP/mugoat-touch-camera-tests"
-      - name: Fetch and validate compatible engine and shaders
+      - name: Test range downloads and shader tooling
         run: |
           python3 native-port/app/Tests/download_ranges.py
           python3 native-port/app/Tests/shader_build.py
+      - name: Compile and run the Metal fallback test
+        run: |
           xcrun clang++ -std=c++20 -fobjc-arc -framework Foundation -framework Metal native-port/app/Tests/fallback_textures.mm -o "$RUNNER_TEMP/mugoat-fallback-tests"
           "$RUNNER_TEMP/mugoat-fallback-tests"
-          mkdir -p "$RUNNER_TEMP/game-files/b/8b0b5899ed"
-          MUGUET_WASM_DEST="$RUNNER_TEMP/game-files/b/8b0b5899ed/game.wasm" node native-port/app/Scripts/download-wasm.cjs
-          /usr/bin/python3 native-port/app/Scripts/fetch_game_files.py --server 'https://hml.sinimediata.com.br' --out "$RUNNER_TEMP/game-files"
+      - name: Download and verify the pinned engine
+        env:
+          MIRROR_URL: ${{ vars.MUGOAT_BUILD_MIRROR || 'https://hml.sinimediata.com.br' }}
+        run: |
+          python3 native-port/app/Scripts/fetch_game_files.py --require-https --part engine --server "$MIRROR_URL" --out "$RUNNER_TEMP/game-files"
+      - name: Download the compatible game manifest and shaders
+        env:
+          MIRROR_URL: ${{ vars.MUGOAT_BUILD_MIRROR || 'https://hml.sinimediata.com.br' }}
+        run: |
+          python3 native-port/app/Scripts/fetch_game_files.py --require-https --part assets --server "$MIRROR_URL" --out "$RUNNER_TEMP/game-files"
+      - name: Validate engine and shader files before building
+        run: |
           /usr/bin/python3 native-port/app/Scripts/check_game_files.py --mirror "$RUNNER_TEMP/game-files"
       - name: Install build tools
         run: |

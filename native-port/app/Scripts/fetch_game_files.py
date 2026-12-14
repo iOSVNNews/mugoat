@@ -12,6 +12,8 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.error import HTTPError
 from download_ranges import download
 
 ENGINE = 'b/8b0b5899ed/game.wasm'
@@ -19,41 +21,64 @@ ENGINE_SHA256 = '11ca8d2c04c5e843d18ff4aea4899d72c86973c6b031df334e67c446b2ae83e
 SHADERS = 'b/8b0b5899ed/shaders'
 SHADER_INDEX_SHA256 = '11c331895051b30126980ef666bd8935314ab400348b17c56ef8fe8983f50ee0'
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--server', required=True, help='e.g. https://my-pc.tailnet-name.ts.net')
-parser.add_argument('--out', type=Path, required=True, help='folder to place a minimal mirror in')
-args = parser.parse_args()
-server = args.server.rstrip('/')
+ENGINE_SIZE = 63_201_802
+MAX_MANIFEST = 32 << 20
+MAX_SHADER_INDEX = 8 << 20
+MAX_SHADER_PACK = 128 << 20
 
-def fetch(relative, expected_sha256=None, expected_bytes=None):
-    target = args.out / relative
-    target.parent.mkdir(parents=True, exist_ok=True)
-    print(f'Downloading {relative} from your server...', flush=True)
-    last_error = None
-    for attempt in range(1, 4):
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        while block := stream.read(1 << 20):
+            digest.update(block)
+    return digest.hexdigest()
+
+def validate_manifest(path):
+    if not isinstance(json.loads(path.read_text(encoding='utf-8-sig')), (dict, list)):
+        raise ValueError('Game manifest is not a JSON object or array')
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--server', required=True, help='authorized base URL of a game-file mirror')
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--part', choices=('engine', 'assets', 'all'), default='all')
+    parser.add_argument('--require-https', action='store_true')
+    args = parser.parse_args()
+    server = args.server.rstrip('/')
+    url = urlsplit(server)
+    if (url.scheme not in ({'https'} if args.require_https else {'http', 'https'})
+            or not url.hostname or url.username is not None or url.password is not None
+            or url.query or url.fragment):
+        parser.error('Use a mirror base URL without credentials, query or fragment (HTTPS in CI).')
+
+    def fetch(relative, expected_hash=None, **options):
+        print(f'Fetching {relative} from {url.hostname}', flush=True)
         try:
-            download(f'{server}/{relative}', target, expected_sha256)
-            if expected_bytes is not None and target.stat().st_size != expected_bytes:
-                raise ValueError('Shader pack size does not match the pinned index')
-            return target
-        except Exception as error:
-            last_error = error
-    sys.exit(f'Could not download {server}/{relative}: {last_error}\n'
-             'Check that the server is running, reachable, and serves the folder that contains data/ and b/.')
+            return download(f'{server}/{relative}', args.out / relative, expected_hash, **options)
+        except (OSError, ValueError) as error:
+            if isinstance(error.__cause__, HTTPError):
+                code = error.__cause__.code
+                raise SystemExit(f'Mirror request failed for {relative}: HTTP {code}. No file was replaced.') from None
+            raise SystemExit(f'Could not prepare {relative}: {error}') from None
 
-engine = args.out / ENGINE
-if not (engine.exists() and hashlib.sha256(engine.read_bytes()).hexdigest() == ENGINE_SHA256):
-    engine = fetch(ENGINE, ENGINE_SHA256)
-if hashlib.sha256(engine.read_bytes()).hexdigest() != ENGINE_SHA256:
-    sys.exit('Your game.wasm is not the build this port supports (8b0b5899ed). '
-             'The engine patches are made for that exact file.')
-fetch('data/manifest.json')
-index = fetch(SHADERS + '/index.json', SHADER_INDEX_SHA256)
-if hashlib.sha256(index.read_bytes()).hexdigest() != SHADER_INDEX_SHA256:
-    sys.exit('Your shader index does not match game build 8b0b5899ed.')
-for pack in json.loads(index.read_text())['_packs']:
-    target = args.out / SHADERS / pack['file']
-    if not target.exists() or target.stat().st_size != pack['bytes']:
-        fetch(SHADERS + '/' + pack['file'], expected_bytes=pack['bytes'])
-print('Game files OK.')
+    engine = args.out / ENGINE
+    if args.part in ('engine', 'all'):
+        if not (engine.is_file() and engine.stat().st_size == ENGINE_SIZE and sha256(engine) == ENGINE_SHA256):
+            fetch(ENGINE, ENGINE_SHA256, expected_size=ENGINE_SIZE)
+        print('Pinned engine verified.', flush=True)
+    if args.part not in ('assets', 'all'):
+        return
+    fetch('data/manifest.json', max_bytes=MAX_MANIFEST, validate=validate_manifest)
+    index = fetch(SHADERS + '/index.json', SHADER_INDEX_SHA256, max_bytes=MAX_SHADER_INDEX)
+    for pack in json.loads(index.read_text())['_packs']:
+        filename, size = pack['file'], pack['bytes']
+        if (not isinstance(filename, str) or Path(filename).name != filename
+                or filename in {'.', '..', ''} or not isinstance(size, int) or not (0 < size <= MAX_SHADER_PACK)):
+            raise SystemExit('Pinned shader index has an invalid pack entry.')
+        target = args.out / SHADERS / filename
+        if not target.is_file() or target.stat().st_size != size:
+            fetch(SHADERS + '/' + filename, expected_size=size)
+    print('Game manifest and shader packs verified.', flush=True)
 
+if __name__ == '__main__':
+    main()

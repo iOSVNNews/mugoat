@@ -23,14 +23,18 @@ def sha256(path):
 
 engine = mirror / 'b/8b0b5899ed/game.wasm'
 index = mirror / 'b/8b0b5899ed/shaders/index.json'
-for required in [engine, mirror / 'data/manifest.json', index]:
-    if not required.exists():
+manifest = mirror / 'data/manifest.json'
+for required in [engine, manifest, index]:
+    if not required.is_file():
         sys.exit(f'Missing {required.relative_to(mirror)} in {mirror}. Use the folder that contains data/ and b/.')
 if sha256(engine) != ENGINE_SHA256:
     sys.exit('Your game.wasm is not the build this port supports (8b0b5899ed).')
 if sha256(index) != SHADER_INDEX_SHA256:
     sys.exit('Your shader index does not match game build 8b0b5899ed.')
+if not isinstance(json.loads(manifest.read_text(encoding='utf-8-sig')), (dict, list)):
+    sys.exit('Invalid game manifest.')
 for pack in json.loads(index.read_text())['_packs']:
-    if not (index.parent / pack['file']).exists():
-        sys.exit(f"Missing shader pack {pack['file']} next to the shader index.")
+    path = index.parent / pack['file']
+    if not path.is_file() or path.stat().st_size != pack['bytes']:
+        sys.exit(f"Missing or incomplete shader pack {pack['file']}.")
 print('Game files OK.')
